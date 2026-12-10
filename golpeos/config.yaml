@@ -1,0 +1,40 @@
+name: Golpeos DPSH
+version: "1.0.0"
+slug: golpeos_dpsh
+description: Servidor de la app de campo de ensayos DPSH (golpeos, fotos y datos del cliente) que lo pasa todo a OneDrive.
+url: https://github.com/AntonioNarMed/DPSH
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: App de golpeos (web y APK)
+watchdog: tcp://[HOST]:[PORT:8099]
+options:
+  admin_usuario: admin
+  admin_password: ""
+  onedrive_client_id: ""
+  carpeta_geotecnicos: Geotecnicos
+  carpeta_plantillas: "Geotecnicos/Plantillas/Informe geotécnico"
+  copiar_plantillas:
+    - DPSH/Penetrometro_DPSH.xlsm
+    - INFORME/Datos_informe.xlsx
+    - INFORME/Plantilla_Informe.docx
+    - INFORME/generar_informe.py
+    - "Laboratorio/Laboratorio.xlsm > LABORATORIO/Laboratorio.xlsm"
+  anthropic_api_key: ""
+  meses_miniaturas: 0
+schema:
+  admin_usuario: str
+  admin_password: password
+  onedrive_client_id: str
+  carpeta_geotecnicos: str
+  carpeta_plantillas: str
+  copiar_plantillas:
+    - str
+  anthropic_api_key: password?
+  meses_miniaturas: int(0,120)

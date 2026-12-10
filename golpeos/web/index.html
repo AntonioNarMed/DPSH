@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Golpeos DPSH</title>
+<meta name="theme-color" content="#24343d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+[hidden]{display:none!important}
+/* VOICE work tool for the field, read in sunlight with dirty hands
+   IDEA the paper field sheet of a penetrometer: depth column, blows column, rod marked every 20 cm
+   PICTURE the live golpeo profile: one bar per 20 cm, depth downwards, filling as you type
+   COLOUR ground ochre #c8861e dominant, rod steel #2b3a42 ink, refusal red #d6301f accent; night #14181a
+   TYPE Barlow Condensed 700 for numbers and titles + Barlow
+   LAYOUT phone: title, tabs, current tramo + keypad, profile below; wide: keypad left, profile right */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e7,#14181a);--card:light-dark(#fffdf8,#1d2326);--ink:light-dark(#1f2a30,#e9e4d8);--mute:light-dark(#6b6a63,#9aa3a6);--ochre:#c8861e;--ochre2:light-dark(#f1dfbf,#3a2e1a);--steel:light-dark(#2b3a42,#c9d3d6);--red:#d6301f;--line:light-dark(#e2d8c6,#2c3438)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--steel);color:light-dark(#f6f1e7,#14181a);padding:12px max(16px,env(safe-area-inset-left)) 12px max(16px,env(safe-area-inset-right));padding-top:max(12px,env(safe-area-inset-top))}
+.top h1{margin:0;font:700 26px/1.05 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
+.exp{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.exp select,.exp input{min-height:44px;border-radius:8px;border:0;padding:0 10px;background:light-dark(#f6f1e7,#e9e4d8);color:#1f2a30;font-size:16px}
+.exp select{flex:1 1 180px}.exp input[type=date]{flex:0 0 150px}
+.btn{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn:focus-visible,.key:focus-visible,.tab:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+.top .btn{background:var(--ochre);border-color:var(--ochre);color:#1f2a30}
+.sync{font-size:13px;opacity:.85;margin-top:6px}
+.who{font-size:13px;opacity:.85;margin-top:2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lnk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;padding:4px 0;cursor:pointer}
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:20px}
+.login form{width:min(420px,100%);display:grid;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.login h2{margin:0;font:700 28px/1.1 "Barlow Condensed",sans-serif}
+.login label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.login input{min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:17px;color:var(--ink)}
+.login .err{color:#a33;font-size:14px;min-height:1.2em}
+.login small{color:var(--mute);font-size:13px}
+</style>
+<header class="top">
+  <h1>Golpeos DPSH de campo</h1>
+  <div class="exp">
+    <select id="expSel" aria-label="Expediente"></select>
+    <input id="fecha" type="date" aria-label="Fecha del ensayo">
+    <button class="btn" id="nuevo" type="button">Nuevo expediente</button>
+  </div>
+  <div class="sync" id="sync">Guardado en este dispositivo</div>
+  <div class="who"><span id="quien"></span> <button class="lnk" id="salir" type="button">Cerrar sesión</button></div>
+</header>
+
+<style>
+main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));max-width:1100px;margin:0 auto}
+@media(min-width:820px){main{grid-template-columns:minmax(0,400px) minmax(0,1fr);align-items:start}}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tab{min-height:52px;border-radius:10px;border:2px solid var(--line);background:var(--card);cursor:pointer;text-align:left;padding:6px 10px}
+.tab b{display:block;font:700 20px/1 "Barlow Condensed",sans-serif}
+.tab span{font-size:13px;color:var(--mute)}
+.tab[aria-selected=true]{border-color:var(--ochre);background:var(--ochre2)}
+.cur{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.cur .lab{font-size:15px;color:var(--mute)}
+.cur .tr{font:700 24px/1.1 "Barlow Condensed",sans-serif}
+.cur .val{font:700 clamp(56px,16vw,76px)/1 "Barlow Condensed",sans-serif;min-width:2.2ch;text-align:right;color:var(--steel)}
+.cur .val.empty{color:var(--line)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.key{min-height:64px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:700 30px/1 "Barlow Condensed",sans-serif;cursor:pointer;touch-action:manipulation}
+.key:active{transform:translateY(1px);background:var(--ochre2)}
+.key.ok{background:var(--ochre);border-color:var(--ochre);color:#1f2a30;font-size:24px}
+.key.del{font-size:22px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.key.rech{background:var(--red);border-color:var(--red);color:#fff;font-size:22px}
+.key.alt{font-size:20px}
+.hint{font-size:13px;color:var(--mute);margin:8px 2px 0}
+</style>
+<main>
+<style>
+.cli{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.cli summary{list-style:none;cursor:pointer;padding:14px;display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:52px}
+.cli summary::-webkit-details-marker{display:none}
+.cli summary b{font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.cli summary span{font-size:14px;color:var(--mute);text-align:right}
+.cli summary::after{content:"▾";font-size:18px;color:var(--mute)}
+.cli[open] summary::after{content:"▴"}
+.cf{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;padding:0 14px 14px}
+.cf label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.cf input,.cf select,.cf textarea{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink);width:100%}
+.cf textarea{padding:8px 10px;min-height:70px;font:16px/1.4 Barlow,sans-serif}
+.cf .ancho{grid-column:1/-1}
+.mgbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px;color:var(--mute);margin-top:-4px}
+.mgbar a{color:var(--ink);font-weight:600}
+.mgbar .mini{min-height:40px;padding:0 12px;font-size:15px}
+.mgbar .aviso{color:#9a4b00;font-weight:600}
+.cf h3{grid-column:1/-1;margin:8px 0 0;font:700 17px/1.1 "Barlow Condensed",sans-serif;color:var(--ink)}
+@media(min-width:820px){.cli{grid-column:1/-1}}
+</style>
+<details class="cli" id="cli">
+  <summary><b>Datos del cliente y del solar</b><span id="cliRes">Sin rellenar</span></summary>
+  <div class="cf" id="cf">
+    <h3>Cliente</h3>
+    <label>Nombre o razón social<input data-c="cliente" autocomplete="off"></label>
+    <label>DNI / CIF<input data-c="dni_cliente" autocomplete="off"></label>
+    <label>Teléfono<input data-c="telefono_cliente" inputmode="tel" autocomplete="off"></label>
+    <label>Correo electrónico<input data-c="email_cliente" inputmode="email" autocomplete="off"></label>
+    <h3>Solar</h3>
+    <label>Dirección<input data-c="direccion" autocomplete="off"></label>
+    <label>Localidad<input data-c="localidad" autocomplete="off"></label>
+    <label>Referencia catastral<input data-c="ref_catastral" autocomplete="off"></label>
+    <label>Estado del solar<input data-c="estado_solar" placeholder="Vacío de construcciones"></label>
+    <label class="ancho">Entorno del solar<textarea data-c="entorno" placeholder="La parcela objeto de estudio se encuentra en la zona urbana y consolidada de la localidad de…"></textarea></label>
+    <label class="ancho">Marco geológico (texto del informe)<textarea data-c="marco_geologico" rows="6" placeholder="Se rellena solo al poner la localidad: con el texto guardado de esa localidad o, si es nueva, con un borrador de Claude a partir del MAGNA 50."></textarea></label>
+    <div class="ancho mgbar"><span id="mgEstado" role="status"></span><span class="mglinks" id="mgLinks"></span><button class="btn mini" id="mgGen" type="button" hidden>Generar con Claude (MAGNA 50)</button></div>
+    <h3>Obra</h3>
+    <label>Tipo de obra<input data-c="obra" placeholder="Construcción de vivienda unifamiliar"></label>
+    <label>Construcción proyectada<input data-c="construccion_a_realizar" placeholder="una vivienda unifamiliar"></label>
+    <label>Superficie construida (m²)<input data-c="superficie" inputmode="decimal"></label>
+    <label>Plantas sobre rasante<input data-c="num_plantas" inputmode="numeric"></label>
+    <label>Sótano<input data-c="sotano" placeholder="sin sótano"></label>
+    <label>Tipo de construcción (CTE)<select data-c="tipo_construccion"><option>C-0</option><option>C-1</option><option>C-2</option><option>C-3</option><option>C-4</option></select></label>
+    <label>Grupo de terreno (CTE)<select data-c="tipo_terreno"><option>T-1</option><option>T-2</option><option>T-3</option></select></label>
+    <label>Incluir losa en el informe<select data-c="incluir_losa"><option>No</option><option>Sí</option></select></label>
+    <label>Nº de tomas de muestras<input data-c="num_muestras" inputmode="numeric"></label>
+    <label class="ancho">Conclusión de sulfatos<textarea data-c="texto_sulfatos"></textarea></label>
+    <label class="ancho">Antecedentes<textarea data-c="antecedentes" placeholder="Información facilitada por la propiedad, edificaciones anteriores, incidencias…"></textarea></label>
+  </div>
+</details>
+<section aria-label="Entrada de golpes">
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="cur" aria-live="polite">
+    <div><div class="lab" id="curLab">Tramo</div><div class="tr num" id="curTr">0,00 – 0,20 m</div></div>
+    <div class="val num" id="curVal">–</div>
+  </div>
+  <div class="pad" id="pad">
+    <button class="key" data-k="1" type="button">1</button><button class="key" data-k="2" type="button">2</button><button class="key" data-k="3" type="button">3</button>
+    <button class="key" data-k="4" type="button">4</button><button class="key" data-k="5" type="button">5</button><button class="key" data-k="6" type="button">6</button>
+    <button class="key" data-k="7" type="button">7</button><button class="key" data-k="8" type="button">8</button><button class="key" data-k="9" type="button">9</button>
+    <button class="key del" data-k="del" type="button" aria-label="Borrar cifra">⌫</button><button class="key" data-k="0" type="button">0</button><button class="key ok" data-k="ok" type="button">Siguiente</button>
+  </div>
+  <div class="row2">
+    <button class="key alt" id="atras" type="button">Tramo anterior</button>
+    <button class="key rech" id="rech" type="button">Rechazo</button>
+  </div>
+  <p class="hint">Escribe los golpes de cada 20 cm y pulsa Siguiente. Toca una barra para corregir ese tramo.</p>
+</section>
+
+<style>
+.prof{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 10px}
+.prof h2{margin:0 0 2px;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.meta{font-size:14px;color:var(--mute);margin-bottom:10px}
+.axis,.bar{display:grid;grid-template-columns:4.4em minmax(0,1fr) 3em;align-items:center;gap:8px}
+.axis{font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:2px}
+.axis .sc{display:flex;justify-content:space-between}
+.bar{width:100%;min-height:26px;border:0;background:none;padding:1px 0;cursor:pointer;text-align:left}
+.bar .z{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.bar .t{height:16px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%);border-radius:2px;position:relative}
+.bar .f{position:absolute;inset:0 auto 0 0;background:var(--ochre);border-radius:2px;transition:width .2s}
+.bar.r .f{background:var(--red)}
+.bar .n{font:700 17px/1 "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.bar.sel{background:var(--ochre2);border-radius:6px}
+.bar.vac .n{color:var(--line)}
+.nf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:15px}
+.nf input{width:6.5em;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.foto{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.foto .ph{width:120px;height:120px;border-radius:10px;background:var(--ochre2);display:grid;place-items:center;overflow:hidden;color:var(--mute);font-size:13px;text-align:center}
+.foto .ph img{width:100%;height:100%;object-fit:cover}
+.foto .fb{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.foto .fn{flex:1 1 100%;font-size:14px;color:var(--mute)}
+.foto label.btn{display:inline-flex;align-items:center;background:var(--ochre);border-color:var(--ochre);color:#1f2a30}
+.foto input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.nf textarea{flex:1 1 100%;min-height:60px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:8px 10px;font:16px/1.4 Barlow,sans-serif;color:inherit}
+</style>
+<section class="prof" aria-label="Perfil de golpeo">
+  <h2 id="pTit">DPSH 1</h2>
+  <div class="meta" id="pMeta">Sin datos</div>
+  <div class="axis"><span>Prof. (m)</span><span class="sc num"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></span><span>N20</span></div>
+  <div id="bars"></div>
+  <div class="nf">
+    <label for="nfIn">Nivel freático (m)</label><input id="nfIn" inputmode="decimal" placeholder="no hay">
+    <label for="rechIn">Golpeo de rechazo</label><input id="rechIn" inputmode="numeric">
+    <textarea id="obs" aria-label="Observaciones del ensayo" placeholder="Observaciones de este ensayo (cota, incidencias, posición...)"></textarea>
+  </div>
+  <div class="foto">
+    <div class="ph" id="fPh">Sin foto</div>
+    <div class="fb">
+      <div class="fn" id="fNom">Foto del DPSH 1 · se guardará como imagen_dpl1.jpg</div>
+      <label class="btn" for="fIn" id="fLab">Hacer o añadir foto</label><input id="fIn" type="file" accept="image/*" capture="environment">
+      <button class="btn" id="fDl" type="button" hidden>Descargar foto</button>
+      <button class="btn" id="fDel" type="button" hidden>Quitar</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.gal{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.gal h2{margin:0 0 4px;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.gal>p{margin:0 0 12px;font-size:15px;color:var(--mute)}
+.gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.gc{display:grid;gap:6px;align-content:start}
+.gc .ph{aspect-ratio:4/3;border-radius:10px;background:var(--ochre2);display:grid;place-items:center;overflow:hidden;color:var(--mute);font-size:13px;text-align:center;padding:4px}
+.gc .ph img{width:100%;height:100%;object-fit:cover}
+.gc b{font-size:15px}.gc small{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.gc .fb{display:flex;gap:6px;flex-wrap:wrap}
+.gc .btn{min-height:40px;padding:0 10px;font-size:15px}
+.gc label.btn{display:inline-flex;align-items:center;background:var(--ochre);border-color:var(--ochre);color:#1f2a30;cursor:pointer}
+.gal input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.gt{margin:16px 0 8px;font:700 18px/1.1 "Barlow Condensed",sans-serif}
+@media(min-width:820px){.gal{grid-column:1/-1}}
+</style>
+<section class="gal" aria-label="Fotos del expediente">
+  <h2>Fotos del expediente</h2>
+  <p>Se guardan con el nombre que usa el informe y van solas a INFORME\Imagenes del expediente en OneDrive.</p>
+  <div class="gg" id="gUnicas"></div>
+  <div class="gt">Fotos del día de trabajo</div>
+  <div class="gg" id="gTrabajo"></div>
+</section>
+
+<style>
+.exp2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.exp2 h2{margin:0 0 6px;font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.exp2 p{margin:0 0 10px;font-size:15px;color:var(--mute)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.msg{margin-top:8px;font-size:14px;min-height:1.2em}
+@media(min-width:820px){.exp2{grid-column:1/-1}}
+</style>
+<section class="exp2" aria-label="Pasar al Excel">
+  <h2>Pasar al Excel de ensayos</h2>
+  <p>No hay que hacer nada: los golpeos se guardan en <b>DPSH\golpeos_dpsh.csv</b> de la carpeta del expediente en OneDrive y, al abrir el Excel del DPSH, la macro los pasa a la pestaña DATOS. Las fotos van a INFORME\Imagenes y los datos del cliente a Datos_informe.xlsx.</p>
+  <p>Si hiciera falta a mano, copia cada ensayo y pégalo en DATOS (C16 para el DPSH 1, F16 para el DPSH 2, I16 para el DPSH 3).</p>
+  <div class="acts">
+    <button class="btn" data-copy="1" type="button">Copiar DPSH 1 · C16</button>
+    <button class="btn" data-copy="2" type="button">Copiar DPSH 2 · F16</button>
+    <button class="btn" data-copy="3" type="button">Copiar DPSH 3 · I16</button>
+    <button class="btn solo-admin" id="enviar" type="button">Enviar a OneDrive ahora</button>
+    <button class="btn" id="borrar" type="button">Borrar expediente</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+</section>
+
+<style>
+.adm{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.adm summary{list-style:none;cursor:pointer;padding:14px;min-height:52px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:center}
+.adm summary::-webkit-details-marker{display:none}
+.adm summary b{font:700 22px/1.1 "Barlow Condensed",sans-serif}
+.adm summary span{font-size:14px;color:var(--mute)}
+.adm .in{padding:0 14px 14px;display:grid;gap:14px}
+.adm h3{margin:0;font:700 18px/1.1 "Barlow Condensed",sans-serif}
+.adm p,.adm li{font-size:15px;margin:0}
+.adm ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.adm .fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.adm input{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;color:var(--ink)}
+.adm .cod{font:700 28px/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;user-select:all}
+.adm .chk{display:flex;gap:8px;align-items:center;min-height:40px;font-size:16px}
+.adm .chk input{min-height:0;width:22px;height:22px}
+.adm .us{display:grid;gap:6px}
+.adm .u{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+.adm .u .btn{min-height:40px;font-size:15px;padding:0 10px}
+@media(min-width:820px){.adm{grid-column:1/-1}}
+</style>
+<details class="adm solo-admin" id="adm">
+  <summary><b>Administración</b><span id="admRes"></span></summary>
+  <div class="in">
+    <div>
+      <h3>Quién hace este expediente</h3>
+      <p>Los trabajadores solo ven los expedientes marcados aquí, y solo los golpeos y las fotos.</p>
+      <div id="asig"></div>
+    </div>
+    <div>
+      <h3>OneDrive</h3>
+      <p id="odEst">Comprobando…</p>
+      <div class="fila" id="odAcc"></div>
+      <div id="odCod" hidden><p>Entra en <a id="odUrl" target="_blank" rel="noopener"></a>, pon este código y acepta con tu cuenta de Microsoft:</p><p class="cod" id="odCode"></p></div>
+    </div>
+    <div>
+      <h3>Pendiente de pasar a OneDrive</h3>
+      <ul id="cola"></ul>
+      <div class="fila"><button class="btn" id="reintentar" type="button">Reintentar ahora</button></div>
+    </div>
+    <div>
+      <h3>Usuarios</h3>
+      <div class="us" id="usuarios"></div>
+      <div class="fila" style="margin-top:8px">
+        <input id="uNom" placeholder="Nombre" autocomplete="off">
+        <input id="uUs" placeholder="Usuario" autocomplete="off" autocapitalize="none">
+        <input id="uPw" placeholder="Contraseña (6 o más)" autocomplete="new-password">
+        <button class="btn" id="uAdd" type="button">Añadir trabajador</button>
+      </div>
+    </div>
+  </div>
+</details>
+</main>
+
+<div class="login" id="login" hidden>
+  <form id="fLogin" autocomplete="on">
+    <h2>Golpeos DPSH</h2>
+    <label id="lSrv">Servidor<input id="srv" inputmode="url" autocapitalize="none" placeholder="http://100.x.y.z:8099"></label>
+    <label>Usuario<input id="lUs" autocomplete="username" autocapitalize="none" required></label>
+    <label>Contraseña<input id="lPw" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="lErr" role="alert"></div>
+    <button class="btn" type="submit">Entrar</button>
+    <small>El servidor es la Raspberry: con Tailscale activo, su dirección 100.x.y.z y el puerto 8099.</small>
+    <button class="lnk" id="cambiarSrv" type="button" hidden>Cambiar de servidor</button>
+  </form>
+</div>
+
+<script>
+{
+const N = 30, STEP = 0.2, KEY = 'golpeos-dpsh-v1';
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 2) => x.toFixed(d).replace('.', ',');
+const hoy = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let store = {}, curId = null, ens = 1, tramo = 0, buf = '', db = null, col = null, timer = null, assets = null, dl = null;
+// ---- servidor propio (la Raspberry)
+const APK = !!window.GolpeosAndroid;
+const CONFIG_APK = APK && /androidplatform\.net$/.test(location.hostname);   // primera vez: falta la dirección del servidor
+const SRV_KEY = 'golpeos-servidor', TK_KEY = 'golpeos-token', YO_KEY = 'golpeos-yo';
+let API = CONFIG_APK ? '' : location.protocol.startsWith('http') ? location.origin : (localStorage.getItem(SRV_KEY) || '');
+let token = localStorage.getItem(TK_KEY) || '';
+let yo = null; try { yo = JSON.parse(localStorage.getItem(YO_KEY) || 'null'); } catch (e) { yo = null; }
+const esAdmin = () => !!yo && yo.rol === 'admin';
+class ErrApi extends Error { constructor(m, st) { super(m); this.st = st; } }
+async function api(metodo, ruta, cuerpo, form) {
+  if (!API || !token) throw new ErrApi('sin sesión', 0);
+  const h = { Authorization: 'Bearer ' + token };
+  if (cuerpo && !form) h['Content-Type'] = 'application/json';
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), form ? 120000 : 20000);
+  let r;
+  try { r = await fetch(API + ruta, { method: metodo, headers: h, body: form ? cuerpo : (cuerpo ? JSON.stringify(cuerpo) : undefined), signal: ctl.signal }); }
+  catch (e) { throw new ErrApi('sin conexión', 0); } finally { clearTimeout(t); }
+  if (r.status === 401) { pedirLogin('La sesión ha caducado: vuelve a entrar.'); throw new ErrApi('sesión', 401); }
+  let d = null; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new ErrApi((d && d.detail) || ('Error ' + r.status), r.status);
+  return d;
+}
+const miniUrl = (id, slot, t) => `${API}/api/expedientes/${encodeURIComponent(id)}/fotos/${encodeURIComponent(slot)}/mini?token=${encodeURIComponent(token)}&v=${t || 0}`;
+const locales = {};                     // fotos aún no subidas: clave -> {blob, url}
+const fKey = (id, k) => id + '|' + k;
+// IndexedDB para las fotos hechas sin cobertura (no caben en localStorage)
+const idb = new Promise(res => { try { const r = indexedDB.open('golpeos-fotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } });
+async function idbDo(mode, fn) { const d = await idb; if (!d) return null; return new Promise(res => { try { const tx = d.transaction('f', mode); const q = fn(tx.objectStore('f')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => res(null); } catch (e) { res(null); } }); }
+try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { store = {}; }
+
+function nuevoExp(nombre) {
+  const id = 'e' + Date.now();
+  store[id] = { id, nombre: nombre || 'Expediente ' + hoy(), fecha: hoy(), rechazo: 100, nf: '', dpsh: { 1: [], 2: [], 3: [] }, obs: { 1: '', 2: '', 3: '' }, updated: Date.now() };
+  return id;
+}
+if (!Object.keys(store).length) {
+  // ejemplo para ver la herramienta funcionando (se puede borrar)
+  const id = nuevoExp('Ejemplo · parcela de prueba');
+  store[id].dpsh[1] = [3, 4, 4, 6, 8, 7, 9, 12, 14, 13, 16, 19, 24, 31, 42, 100];
+  store[id].dpsh[2] = [2, 3, 5, 5, 6, 9, 11];
+  store[id].ejemplo = true;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+}
+curId = Object.values(store).sort((a, b) => b.updated - a.updated)[0].id;
+const E = () => store[curId];
+const arr = () => E().dpsh[ens];
+const rech = () => Number(E().rechazo) || 100;
+const fin = a => a.length && a[a.length - 1] >= rech();
+const inicio = () => { const a = arr(); return fin(a) ? a.length - 1 : Math.min(a.length, N - 1); };
+
+function guardar() {
+  E().updated = Date.now(); E().sucio = true;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
+  $('sync').textContent = token ? 'Guardando en el servidor…' : 'Guardado en este dispositivo';
+  clearTimeout(timer);
+  timer = setTimeout(subir, 1200);
+}
+function guardarLocal() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+// lo que viene del servidor manda en las fotos; las que aún no han salido del móvil se conservan
+function fotosDe(srvFotos, id) {
+  const f = { ...(srvFotos || {}) };
+  for (const key of Object.keys(locales)) { const [i, k] = key.split('|'); if (i === id && !f[k]) f[k] = { pend: true, t: Date.now() }; }
+  return f;
+}
+let subiendo = false;
+async function subir() {
+  if (!token || subiendo) return;
+  subiendo = true;
+  let fallo = false;
+  try {
+    for (const e of Object.values(store)) {
+      if (!e.sucio || e.ejemplo) continue;
+      if (!esAdmin() && !e.srv) continue;
+      const enviado = e.updated;
+      try {
+        const { fotos, sucio, srv, ...cuerpo } = e;
+        const r = await api('PUT', '/api/expedientes/' + encodeURIComponent(e.id), cuerpo);
+        const l = store[e.id]; if (!l) continue;
+        l.srv = true; l.fotos = fotosDe(r.fotos, e.id);
+        if (l.updated === enviado) l.sucio = false;
+        if ((r.updated || 0) > (l.updated || 0)) { store[e.id] = { ...r, srv: true, fotos: fotosDe(r.fotos, e.id) }; }
+      } catch (err) {
+        if (err.st === 410 || err.st === 404) { delete store[e.id]; continue; }
+        fallo = true; if (err.st) $('msg').textContent = 'El servidor no ha aceptado «' + e.nombre + '»: ' + err.message;
+      }
+    }
+    guardarLocal();
+    $('sync').textContent = fallo ? 'Sin conexión con el servidor: guardado en este dispositivo, se enviará al volver la cobertura' : 'Guardado en el servidor';
+  } finally { subiendo = false; }
+  if (!store[curId]) { curId = Object.keys(store)[0]; if (!curId) curId = nuevoExp('Ejemplo · parcela de prueba'); }
+  render();
+}
+async function sincronizar() {
+  if (!token) return;
+  let lista;
+  try { lista = await api('GET', '/api/expedientes'); }
+  catch (err) { $('sync').textContent = 'Sin conexión con el servidor: trabajando en este dispositivo'; return; }
+  const ids = new Set(lista.map(r => r.id));
+  for (const r of lista) {
+    const l = store[r.id];
+    if (!l || !l.sucio || (r.updated || 0) > (l.updated || 0)) store[r.id] = { ...r, srv: true, fotos: fotosDe(r.fotos, r.id) };
+    else l.fotos = fotosDe(r.fotos, r.id);
+  }
+  for (const l of Object.values(store)) if (l.srv && !ids.has(l.id) && !l.ejemplo) delete store[l.id];   // borrado o ya no asignado
+  const reales = Object.values(store).filter(x => !x.ejemplo);
+  if (reales.length) for (const x of Object.values(store)) if (x.ejemplo) delete store[x.id];
+  if (!store[curId]) { const o = Object.values(store).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0]; curId = o ? o.id : nuevoExp('Ejemplo · parcela de prueba'); ens = 1; tramo = inicio(); buf = ''; }
+  guardarLocal();
+  await subir();
+  if (esAdmin()) cargarMarcos();
+}
+
+function render() {
+  const e = E();
+  $('expSel').innerHTML = Object.values(store).sort((a, b) => b.updated - a.updated)
+    .map(x => `<option value="${esc(x.id)}"${x.id === curId ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
+  $('fecha').value = e.fecha || '';
+  $('rechIn').value = e.rechazo;
+  if (document.activeElement !== $('nfIn')) $('nfIn').value = e.nf || '';
+  if (document.activeElement !== $('obs')) $('obs').value = (e.obs || {})[ens] || '';
+  $('tabs').innerHTML = [1, 2, 3].map(i => {
+    const a = e.dpsh[i];
+    const t = a.length ? `${a.length} tramos · ${fmt(a.length * STEP)} m${fin(a) ? ' · rechazo' : ''}` : 'sin datos';
+    return `<button class="tab" role="tab" type="button" data-e="${i}" aria-selected="${i === ens}"><b>DPSH ${i}</b><span>${t}</span></button>`;
+  }).join('');
+  const a = arr();
+  const z0 = tramo * STEP;
+  $('curLab').textContent = `DPSH ${ens} · tramo ${tramo + 1} de ${N}`;
+  $('curTr').textContent = `${fmt(z0)} – ${fmt(z0 + STEP)} m`;
+  const v = buf !== '' ? buf : (a[tramo] !== undefined ? String(a[tramo]) : '–');
+  $('curVal').textContent = v;
+  $('curVal').classList.toggle('empty', v === '–');
+  $('pTit').textContent = `DPSH ${ens}`;
+  const nums = a.filter(x => x < rech());
+  $('pMeta').textContent = a.length
+    ? `${a.length} tramos, hasta ${fmt(a.length * STEP)} m${fin(a) ? ', termina en rechazo' : ''} · N20 medio ${nums.length ? fmt(nums.reduce((s, x) => s + x, 0) / nums.length, 1) : '–'}`
+    : 'Sin datos todavía';
+  const filas = Math.min(N, Math.max(fin(a) ? a.length : a.length + 1, tramo + 1, 10));
+  let h = '';
+  for (let i = 0; i < filas; i++) {
+    const n = a[i];
+    const w = n === undefined ? 0 : Math.min(100, n / Math.max(rech(), 1) * 100);
+    const r = n !== undefined && n >= rech();
+    h += `<button class="bar${r ? ' r' : ''}${i === tramo ? ' sel' : ''}${n === undefined ? ' vac' : ''}" type="button" data-t="${i}" aria-label="Tramo ${fmt(i * STEP)} m: ${n === undefined ? 'vacío' : n + ' golpes'}">`
+      + `<span class="z num">${fmt(i * STEP)}</span><span class="t"><span class="f" style="width:${w}%"></span></span><span class="n">${n === undefined ? '·' : (r ? 'R' : n)}</span></button>`;
+  }
+  $('bars').innerHTML = h;
+  const f = (e.fotos || {})[ens], loc = locales[fKey(e.id, ens)];
+  const src = srcFoto(e, String(ens));
+  $('fPh').innerHTML = src ? '<img alt="">' : 'Sin foto';
+  if (src) { const im = $('fPh').querySelector('img'); im.src = src; im.onerror = () => { $('fPh').textContent = 'Foto no disponible'; }; }
+  $('fNom').textContent = `Foto del DPSH ${ens} · se guardará como imagen_dpl${ens}.jpg` + (loc ? ' · pendiente de subir (sin cobertura)' : '');
+  $('fLab').textContent = src ? 'Cambiar foto' : 'Hacer o añadir foto';
+  $('fDel').hidden = !src;
+  $('fDl').hidden = !(src && dl);
+  renderGaleria();
+  renderCli();
+}
+
+function confirmar() {
+  const a = arr();
+  if (buf !== '') {
+    let n = parseInt(buf, 10);
+    if (n >= rech()) n = rech();
+    while (a.length < tramo) a.push(0);
+    a[tramo] = n;
+    if (n >= rech()) a.length = tramo + 1;       // tras un rechazo no hay más tramos
+    buf = '';
+    guardar();
+  }
+  if (a[tramo] !== undefined && !(a[tramo] >= rech()) && tramo < N - 1) tramo++;
+  render();
+}
+function tecla(k) {
+  if (k === 'ok') return confirmar();
+  if (k === 'del') { buf = buf.slice(0, -1); return render(); }
+  if (buf.length >= 3) return;
+  buf = (buf === '0' ? '' : buf) + k;
+  render();
+}
+
+$('pad').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (b) tecla(b.dataset.k); });
+document.addEventListener('keydown', ev => {
+  if (ev.target.matches('input,textarea,select')) return;
+  if (/^[0-9]$/.test(ev.key)) tecla(ev.key);
+  else if (ev.key === 'Enter') tecla('ok');
+  else if (ev.key === 'Backspace') tecla('del');
+});
+$('atras').addEventListener('click', () => { if (buf !== '') confirmar(); tramo = Math.max(0, tramo - 1); buf = ''; render(); });
+$('rech').addEventListener('click', () => { buf = String(rech()); confirmar(); });
+$('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-e]'); if (!b) return;
+  if (buf !== '') confirmar();
+  ens = +b.dataset.e; tramo = inicio(); buf = ''; render();
+});
+$('bars').addEventListener('click', ev => { const b = ev.target.closest('[data-t]'); if (!b) return; if (buf !== '') confirmar(); tramo = +b.dataset.t; buf = ''; render(); });
+$('expSel').addEventListener('change', () => { curId = $('expSel').value; ens = 1; tramo = inicio(); buf = ''; render(); if (esAdmin()) pintarAsig(); });
+$('fecha').addEventListener('change', () => { E().fecha = $('fecha').value; guardar(); });
+$('rechIn').addEventListener('change', () => { const v = parseInt($('rechIn').value, 10); if (v > 0) { E().rechazo = v; guardar(); } render(); });
+$('nfIn').addEventListener('input', () => { E().nf = $('nfIn').value.replace(',', '.').trim(); guardar(); });
+$('obs').addEventListener('input', () => { E().obs = E().obs || {}; E().obs[ens] = $('obs').value; guardar(); });
+
+// diálogo propio (alert/prompt no funcionan en la página)
+const panel = document.createElement('div');
+panel.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9';
+panel.innerHTML = '<div style="background:var(--card);color:var(--ink);border-radius:14px;padding:16px;width:min(420px,100%)"><p id="dTxt" style="margin:0 0 10px"></p><input id="dIn" style="width:100%;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px;color:inherit"><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="dNo" type="button">Cancelar</button><button class="btn" id="dSi" type="button" style="background:var(--ochre);border-color:var(--ochre);color:#1f2a30">Aceptar</button></div></div>';
+document.body.appendChild(panel);
+function dialogo(txt, valor, conInput) {
+  return new Promise(res => {
+    $('dTxt').textContent = txt; $('dIn').value = valor || ''; $('dIn').style.display = conInput ? '' : 'none';
+    panel.style.display = 'flex'; (conInput ? $('dIn') : $('dSi')).focus();
+    const fin2 = v => { panel.style.display = 'none'; $('dSi').onclick = $('dNo').onclick = null; res(v); };
+    $('dSi').onclick = () => fin2(conInput ? $('dIn').value.trim() : true);
+    $('dNo').onclick = () => fin2(null);
+  });
+}
+$('nuevo').addEventListener('click', async () => {
+  const n = await dialogo('Nombre del expediente. Será el nombre de su carpeta en OneDrive (por ejemplo «26.12.10 - Almagro»):', '', true);
+  if (!n) return;
+  if (/[\\/:*?"<>|]/.test(n)) { $('msg').textContent = 'El nombre no puede llevar \\ / : * ? " < > |'; return; }
+  if (Object.values(store).some(x => !x.ejemplo && x.nombre.trim().toLowerCase() === n.trim().toLowerCase())) { $('msg').textContent = 'Ya hay un expediente con ese nombre.'; return; }
+  for (const x of Object.values(store)) if (x.ejemplo) delete store[x.id];
+  curId = nuevoExp(n); ens = 1; tramo = 0; buf = ''; guardar(); render(); if (esAdmin()) pintarAsig();
+});
+$('borrar').addEventListener('click', async () => {
+  const e = E();
+  if (!(await dialogo(`¿Borrar «${e.nombre}» de la app (golpeos, miniaturas y datos del cliente)? La carpeta de OneDrive no se toca.`, '', false))) return;
+  if (e.srv) { try { await api('DELETE', '/api/expedientes/' + encodeURIComponent(e.id)); } catch (err) { $('msg').textContent = 'No se ha podido borrar en el servidor: ' + err.message; return; } }
+  delete store[curId];
+  if (!Object.keys(store).length) nuevoExp();
+  curId = Object.values(store).sort((a, b) => b.updated - a.updated)[0].id; ens = 1; tramo = 0;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (err) {}
+  render();
+});
+document.querySelector('.acts').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-copy]'); if (!b) return;
+  const a = E().dpsh[b.dataset.copy];
+  const txt = Array.from({ length: N }, (_, i) => a[i] === undefined ? '' : a[i]).join('\n');
+  try { await navigator.clipboard.writeText(txt); $('msg').textContent = `DPSH ${b.dataset.copy} copiado (${a.length} tramos). Pégalo en la celda ${['', 'C16', 'F16', 'I16'][b.dataset.copy]} de la pestaña DATOS.`; }
+  catch (err) { $('msg').textContent = 'No se ha podido copiar en este navegador. Usa «Descargar CSV».'; }
+});
+
+const ordenTrabajo = e => Object.keys(e.fotos || {}).filter(k => k[0] === 't').sort((a, b) => a.slice(1) - b.slice(1));
+function nombreFoto(e, slot) {
+  slot = String(slot);
+  if (/^[123]$/.test(slot)) return `imagen_dpl${slot}.jpg`;
+  if (slot === 'portada') return 'foto_portada.jpg';
+  if (slot === 'muestras') return 'imagen_muestras.jpg';
+  const f = (e.fotos || {})[slot];
+  if (f && f.nombre && !locales[fKey(e.id, slot)]) return f.nombre;
+  return `foto_trabajo${ordenTrabajo(e).indexOf(slot) + 1}.jpg`;
+}
+function srcFoto(e, slot) {
+  const loc = locales[fKey(e.id, slot)], f = (e.fotos || {})[slot];
+  return loc ? loc.url : (f && f.estado && token ? miniUrl(e.id, slot, f.t) : '');
+}
+function tarjeta(e, slot, titulo, multiple) {
+  const src = slot ? srcFoto(e, slot) : '';
+  const f = slot ? (e.fotos || {})[slot] : null;
+  const pend = slot && locales[fKey(e.id, slot)] ? ' · en el móvil, se enviará con cobertura'
+    : f && f.estado === 'subida' ? ' · en OneDrive ✓' : f && f.estado === 'pendiente' ? (f.error ? ' · OneDrive dio error, se reintenta' : ' · subiendo a OneDrive…') : '';
+  const inId = 'in-' + (slot || 'trabajo');
+  return `<div class="gc"><div class="ph">${src ? `<img alt="" data-src="${esc(src)}">` : (multiple ? 'Añade una o varias fotos' : 'Sin foto')}</div>`
+    + `<b>${esc(titulo)}</b><small>${slot ? esc(nombreFoto(e, slot)) + pend : 'foto_trabajo1.jpg, foto_trabajo2.jpg…'}</small><div class="fb">`
+    + (multiple || !src ? `<label class="btn" for="${inId}">${multiple ? 'Añadir fotos' : 'Añadir'}</label><input id="${inId}" type="file" accept="image/*" data-slot="${multiple ? 'trabajo' : slot}"${multiple ? ' multiple' : ' capture="environment"'}>` : '')
+    + (src ? `<button class="btn" type="button" data-slot="${slot}" data-acc="dl"${dl ? '' : ' hidden'}>Descargar</button><button class="btn" type="button" data-slot="${slot}" data-acc="del">Quitar</button>` : '')
+    + `</div></div>`;
+}
+function renderGaleria() {
+  const e = E();
+  $('gUnicas').innerHTML = tarjeta(e, 'portada', 'Foto de portada') + tarjeta(e, 'muestras', 'Toma de muestras');
+  $('gTrabajo').innerHTML = ordenTrabajo(e).map((k, i) => tarjeta(e, k, `Trabajo ${i + 1}`)).join('') + tarjeta(e, null, 'Nueva foto de trabajo', true);
+  document.querySelectorAll('.gal img[data-src]').forEach(im => { im.src = im.dataset.src; im.onerror = () => { im.parentNode.textContent = 'Foto no disponible'; }; });
+}
+async function reducir(file) {
+  // máximo 2000 px de lado, JPEG: una foto de móvil pasa de ~8 MB a ~0,5 MB
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(b => res(b), 'image/jpeg', 0.85));
+}
+async function subirFoto(id, k) {
+  const key = fKey(id, k), loc = locales[key];
+  if (!loc || !token || !store[id]) return;
+  if (!store[id].srv) { await subir(); if (!store[id] || !store[id].srv) return; }
+  try {
+    const fd = new FormData(); fd.append('archivo', loc.blob, 'foto.jpg');
+    const fotos = await api('POST', `/api/expedientes/${encodeURIComponent(id)}/fotos/${encodeURIComponent(k)}`, fd, true);
+    URL.revokeObjectURL(loc.url); delete locales[key]; await idbDo('readwrite', st => st.delete(key));
+    if (store[id]) { store[id].fotos = fotosDe(fotos, id); guardarLocal(); }
+    $('msg').textContent = 'Foto enviada al servidor; pasa sola a OneDrive.';
+  } catch (err) { $('msg').textContent = err.st ? 'El servidor no ha aceptado la foto: ' + err.message : 'La foto queda guardada en el móvil y se enviará cuando haya conexión.'; }
+  render();
+}
+async function pendientes() {
+  const d = await idb; if (!d) return;
+  const keys = await idbDo('readonly', st => st.getAllKeys()) || [];
+  for (const key of keys) {
+    const blob = await idbDo('readonly', st => st.get(key));
+    if (!blob) continue;
+    if (!locales[key]) locales[key] = { blob, url: URL.createObjectURL(blob) };
+    const [id, k] = key.split('|');
+    if (store[id]) await subirFoto(id, k);
+  }
+  render();
+}
+async function anadirFoto(file, slot) {
+  $('msg').textContent = 'Preparando la foto…';
+  let blob;
+  try { blob = await reducir(file); } catch (e) { blob = file; }
+  const id = E().id, key = fKey(id, slot);
+  if (locales[key]) URL.revokeObjectURL(locales[key].url);
+  locales[key] = { blob, url: URL.createObjectURL(blob) };
+  await idbDo('readwrite', st => st.put(blob, key));
+  E().fotos = E().fotos || {}; if (!E().fotos[slot]) E().fotos[slot] = { pend: true, t: Date.now() };
+  guardarLocal(); render();
+  if (token) await subirFoto(id, slot); else $('msg').textContent = 'Foto guardada en el móvil; se enviará al servidor cuando entres.';
+}
+async function quitarFoto(slot) {
+  if (!(await dialogo(`¿Quitar la foto «${nombreFoto(E(), slot)}»?`, '', false))) return;
+  const e = E(), key = fKey(e.id, slot), f = (e.fotos || {})[slot];
+  if (locales[key]) { URL.revokeObjectURL(locales[key].url); delete locales[key]; await idbDo('readwrite', st => st.delete(key)); }
+  if (f && f.estado) {
+    try { e.fotos = fotosDe(await api('DELETE', `/api/expedientes/${encodeURIComponent(e.id)}/fotos/${encodeURIComponent(slot)}`), e.id); }
+    catch (err) { $('msg').textContent = 'No se ha podido quitar en el servidor: ' + err.message; return; }
+  } else if (e.fotos) delete e.fotos[slot];
+  guardarLocal(); render();
+}
+$('fIn').addEventListener('change', async () => { const file = $('fIn').files[0]; $('fIn').value = ''; if (file) await anadirFoto(file, String(ens)); });
+$('fDel').addEventListener('click', () => quitarFoto(String(ens)));
+document.querySelector('.gal').addEventListener('change', async ev => {
+  const inp = ev.target.closest('input[type=file]'); if (!inp) return;
+  const files = [...inp.files]; const slot = inp.dataset.slot; inp.value = '';
+  for (const [i, f] of files.entries()) await anadirFoto(f, slot === 'trabajo' ? 't' + (Date.now() + i) : slot);
+});
+document.querySelector('.gal').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-slot]'); if (!b) return;
+  if (b.dataset.acc === 'del') return quitarFoto(b.dataset.slot);
+  const blob = await blobFoto(E(), b.dataset.slot);
+  if (!blob || !dl) return;
+  const nom = nombreFoto(E(), b.dataset.slot);
+  try { await dl.save({ filename: nom, data: blob }); $('msg').textContent = `Foto descargada como ${nom}: llévala a INFORME\\Imagenes del expediente.`; }
+  catch (err) { $('msg').textContent = 'Descarga cancelada.'; }
+});
+async function blobFoto(e, k) {
+  const loc = locales[fKey(e.id, k)];
+  if (loc) return loc.blob;
+  return null;
+}
+$('fDl').addEventListener('click', async () => {
+  const b = await blobFoto(E(), ens);
+  if (!b || !dl) return;
+  try { await dl.save({ filename: `imagen_dpl${ens}.jpg`, data: b }); $('msg').textContent = `Foto descargada como imagen_dpl${ens}.jpg: llévala a INFORME\\Imagenes del expediente.`; }
+  catch (err) { $('msg').textContent = 'Descarga cancelada.'; }
+});
+window.addEventListener('online', () => { pendientes(); sincronizar(); });
+
+// ---- datos del cliente y del solar
+const CAMPOS = [...document.querySelectorAll('#cf [data-c]')].map(el => el.dataset.c);
+function renderCli() {
+  const c = E().cli || {};
+  document.querySelectorAll('#cf [data-c]').forEach(el => {
+    if (document.activeElement === el) return;
+    el.value = c[el.dataset.c] ?? (el.tagName === 'SELECT' ? el.options[0].value : el.dataset.c === 'texto_sulfatos' ? SULFATOS : '');
+  });
+  mgPintar();
+  const res = [c.cliente, c.direccion, c.localidad].filter(Boolean).join(' · ');
+  $('cliRes').textContent = res || 'Sin rellenar';
+}
+$('cf').addEventListener('input', ev => {
+  const el = ev.target.closest('[data-c]'); if (!el) return;
+  E().cli = E().cli || {}; E().cli[el.dataset.c] = el.value; guardar(); $('cliRes').textContent = [E().cli.cliente, E().cli.direccion, E().cli.localidad].filter(Boolean).join(' · ') || 'Sin rellenar';
+});
+const SULFATOS = 'No se ha detectado contenido en sulfatos suficiente en el terreno, por lo que no es necesario el uso de cementos especiales en el hormigón.';
+// ---- marco geológico: biblioteca por localidad (tu cuenta) + borrador de Claude si es nueva
+const MG_BASE = {"almagro": {"localidad": "Almagro", "texto": "De forma previa a la realización del trabajo de campo, el equipo técnico realizó un estudio previo de gabinete del área afectada por la construcción planteada dentro del contexto o marco geológico de la zona. Para ello, se plasma en papel, el ámbito geológico de la zona, el cual servirá de sustrato o apoyo de las futuras cimentaciones proyectadas sobre la misma. \nDe este modo, se realiza una aproximación al terreno, mediante un análisis de la cartografía geológica estudiando los mapas geológicos de la serie MAGNA a escala 1:50.000 del terreno, obteniendo las siguientes apreciaciones macroscópicas sobre la situación geográfica de la localidad y su contenido litoestratigráfico:\nFangos y arenas (16). Plioceno superior Esta unidad aflora en el cuadrante sureste de la hoja, al este y sureste de los pueblos de Almagro y Bolaños de Calatrava. Sus condiciones de afloramiento son muy pobres, no existiendo más cortes que los agujeros de algunas canteras abandonadas en la actualidad. En una de ellas, situada a unos 1,7 km. al E de Almagro se ha podido levantar una sección con 5 m. de espesor visible. La sucesión, de muro a techo, está formada por 1,5 m. de arcillas arenosas de colores abigarrados-grises, verdes y ocres que presentan abundantes inclusiones irregulares de óxidos de manganeso. Alrededor del 35 % de la muestra está constituida por arena fina y muy fina. Por encima se dispone un nivel de espesor entre 12 y 45 cm. de arenas ocres de grano fino, con morfología de canal. A continuación se disponen 2,80 m. de limos arcillo-arenosos de colores pardos y verdes que hacia la parte superior presentan un nivel de 10 cm. de arenas con píldoras de cuarcita de 1 cm. de diámetro medio. La composición de las arcillas es de illita (85 %). Coronando la serie se disponen 0,5 m. de margas pulverulentas blancas con nódulos micríticos algo arenosos, correspondientes probablemente a un pequeño encostramiento de origen edáfico. Las condiciones de afloramiento no permiten el estudio detallado de las características sedimentológicas de estos materiales. \nCalizas y margas (18). Por los datos de los sondeos y geofísica, se puede indicar que el espesor máximo que presentan es de unos 60 m. Se tratan de margas, calizas margosas mudstone, de colores blancos y cremas, recristalizadas. En ocasiones presentan facies de calizas yesíferas y arenosas. Deben orresponder, por sus características litológicas a medios lacustres generalizados. \nCostras calcáreas (20). La superficie fundamental de la llanura manchega. Se trata de una superficie de erosión tapizada por costras laminares de diferente espesor y desarrollo. Se observa la existencia de un nivel de 0,4 m. de costra laminar bandeada de colores beige y rosados, muy compacta por recristalizaciÓn. Este nivel reposa sobre 1,70 m. de encostramiento muy cementado en los 0,5 m. superiores y que pierde contenido en carbonato hacia la parte inferior, pasando a ser margas calcáreas limosas. Generalmente en la base de la sucesión aparecen nódulos columnares de material calizo más o menos. Por encima de la costra laminar bandeada se conserva un nivel discontinuo de arcillas rojas, correspondiente a los restos de un suelo rojo.", "hoja": {"n": 785, "nombre": "Almagro"}, "revisado": true}, "bolanos de calatrava": {"localidad": "Bolaños de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Bolaños de Calatrava (Ciudad Real), se localiza en el ámbito de transición entre la llanura manchega occidental y el Campo de Calatrava, dentro de la Hoja 785 – Almagro del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja combina sierras paleozoicas, un relleno neógeno-cuaternario y un importante vulcanismo, con más de cincuenta centros de emisión de tipo estromboliano e hidromagmático, cuya fase principal en esta hoja corresponde al Plioceno superior-Pleistoceno inferior.\nLa memoria cita Bolaños de Calatrava, junto con Almagro, como núcleo principal de la hoja, aunque no asigna el casco urbano a una unidad cartográfica concreta. Al este y sureste de la localidad afloran fangos y arenas del Plioceno superior (unidad 16), y al norte, calizas y margas del Plioceno superior (unidad 18). Los términos pliocenos de la cubeta están recubiertos por costras calcáreas del Plioceno superior-Pleistoceno inferior (unidad 20). Al sur del pueblo existe un maar (depósitos hidromagmáticos, unidad 15), y en los alrededores de la ermita de San Isidro, al sureste, aparecen coladas volcánicas.\nEl sustrato está formado por materiales ordovícicos (unidades 1 a 4): cuarcitas y pizarras, Cuarcita Armoricana (unidad 2), Capas de Pochico y pizarras con Neseuretus; por debajo podría existir el Silúrico.\nDesde el punto de vista geomorfológico, se distinguen las sierras cuarcíticas del Campo de Calatrava, con conos volcánicos, maares y coladas, y una zona de transición con la llanura manchega, cuya superficie inferior encostrada se sitúa entre 650 y 620 m, con dolinas de origen kárstico.\nEn cuanto a las condiciones hidrogeológicas, la memoria señala el aprovechamiento de la abundante agua subterránea para regadío y la desecación de muchas lagunas endorreicas por el descenso del nivel freático regional. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en el relleno plioceno de la cubeta de Almagro-Bolaños, constituido por fangos, arenas, calizas y margas con costras calcáreas superficiales, y con posible presencia de materiales volcánicos en las proximidades.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 785 – Almagro y memoria explicativa correspondiente.", "hoja": {"n": 785, "nombre": "Almagro"}, "revisado": true}, "tomelloso": {"localidad": "Tomelloso", "texto": "La parcela objeto de estudio, situada en {direccion}, Tomelloso (Ciudad Real), se localiza en el ámbito de la Llanura Manchega, dentro de la Hoja 762 – Tomelloso del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nDe acuerdo con la cartografía geológica del IGME, el emplazamiento se encuentra sobre los depósitos cuaternarios correspondientes al abanico aluvial del Alto Guadiana, identificado como unidad 13 en la Hoja 762. Esta unidad ocupa una amplia extensión en la Llanura Manchega y sobre ella se sitúa el núcleo urbano de Tomelloso.\nLos depósitos del abanico aluvial están constituidos fundamentalmente por una alternancia de gravas, arenas y materiales limo-arcillosos, con predominio de cantos de naturaleza calcárea, procedentes principalmente de los materiales jurásicos del Campo de Montiel. Los niveles gravosos presentan cantos generalmente subredondeados a subangulosos, con matriz de naturaleza arcillo-arenosa, intercalándose niveles de arenas y niveles de granulometría más fina constituidos por limos y arcillas.\nLa disposición de estos materiales es variable tanto lateral como verticalmente, por lo que la denominación cartográfica de la unidad como “gravas, arenas y arcillas” no implica una distribución homogénea de estos materiales en profundidad. En los perfiles estudiados por el IGME se reconocen alternancias de niveles gravosos, arenosos y limo-arcillosos, pudiendo alcanzar los depósitos del abanico varios metros de espesor.\nPor debajo de los depósitos cuaternarios se desarrolla, a escala regional, una sucesión de materiales neógenos, fundamentalmente de naturaleza detrítica, constituidos por arcillas, limos, arenas y conglomerados, junto con niveles carbonatados. A mayor profundidad aparecen los materiales mesozoicos que constituyen el sustrato de la Llanura Manchega, principalmente de naturaleza carbonatada.\nDesde el punto de vista geomorfológico, el emplazamiento se caracteriza por un relieve prácticamente llano, propio de la Llanura Manchega y de los depósitos asociados al abanico aluvial del Alto Guadiana.\nEn cuanto a las condiciones hidrogeológicas, la zona forma parte del sistema acuífero de la Llanura Manchega, constituido por materiales detríticos y carbonatados de diferente permeabilidad. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el terreno de la parcela se encuadra en los depósitos cuaternarios del abanico aluvial del Alto Guadiana, constituidos por materiales detríticos de granulometría variable, fundamentalmente gravas, arenas, limos y arcillas, con posibles alternancias de niveles granulares y finos.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 762 – Tomelloso y memoria explicativa correspondiente.", "hoja": {"n": 762, "nombre": "Tomelloso"}, "revisado": true}, "alcazar de san juan": {"localidad": "Alcázar de San Juan", "texto": "La parcela objeto de estudio, situada en {direccion}, Alcázar de San Juan (Ciudad Real), se localiza en el borde norte de la Llanura Manchega, dentro de la Hoja 713 – Alcázar de San Juan del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja abarca el límite entre la Fosa del Tajo y la Llanura Manchega, y reúne tres conjuntos de materiales: los metasedimentos paleozoicos de las estribaciones orientales de los Montes de Toledo, los sedimentos mesozoicos de la plataforma de Campo de Criptana y los depósitos terciarios y cuaternarios de la Llanura Manchega y de la Cuenca del Tajo.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta, pero describe sus alrededores. En las inmediaciones y al sureste de la localidad aflora el Triásico en facies Buntsandstein (unidad 6), que fosiliza un paleorrelieve paleozoico, y hacia la carretera de Miguel Esteban el Lías (unidad 9) corona cerros aislados. Al sur y sureste afloran los materiales ordovícicos de la serie púrpura (unidad 4) y de la Cuarcita Armoricana (unidad 5). Al sur de la población, los depósitos del páramo están cubiertos parcialmente por limos y arenas de origen eólico, y entre Alcázar de San Juan y Villafranca de los Caballeros se desarrollan las terrazas del río Cigüela (unidades 22 y 23).\nCompletan el registro de la hoja los materiales neógenos (conglomerados y arcillas de borde, limos rojos con yesos, margocalizas y calizas del páramo), las costras carbonatadas plio-pleistocenas (unidad 21) y diversos depósitos cuaternarios: coluviones, glacis, abanicos aluviales, llanura de inundación del Cigüela, fondos endorreicos y mantos eólicos.\nPor debajo de la cobertera, el zócalo está formado por materiales paleozoicos del Macizo Hercínico, sobre los que se dispone discordante el Triásico; la cobertera mesozoico-terciaria está afectada por estructuras alpinas.\nDesde el punto de vista geomorfológico, la hoja es llana y monótona, salvo las sierras cuarcíticas del suroeste y los relieves triásicos al norte de Alcázar de San Juan. Destaca la superficie de erosión-encostramiento con costras carbonatadas, y en el sector oriental predominan las formas estructurales, lacustres y endorreicas.\nEn cuanto a las condiciones hidrogeológicas, en el entorno existen numerosas lagunas, algunas salinas y de carácter endorreico, ligadas a la Llanura Manchega. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en el borde norte de la Llanura Manchega, donde la cobertera triásica, neógena y cuaternaria se apoya sobre el zócalo paleozoico, con materiales de naturaleza variable (arcillas, limos, arenas, gravas, costras carbonatadas y niveles detríticos triásicos).\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 713 – Alcázar de San Juan y memoria explicativa correspondiente.", "hoja": {"n": 713, "nombre": "Alcázar de San Juan"}, "revisado": true}, "villafranca de los caballeros": {"localidad": "Villafranca de los Caballeros", "texto": "La parcela objeto de estudio, situada en {direccion}, Villafranca de los Caballeros (Toledo), se localiza en el límite entre la Llanura Manchega y la Cuenca del Tajo, dentro de la Hoja 713 – Alcázar de San Juan del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja abarca el límite entre la Fosa del Tajo y la Llanura Manchega, y reúne tres conjuntos de materiales: los metasedimentos paleozoicos de las estribaciones orientales de los Montes de Toledo, los sedimentos mesozoicos de la plataforma de Campo de Criptana y los depósitos terciarios y cuaternarios de la Llanura Manchega y de la Cuenca del Tajo.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta. En su entorno se desarrollan las terrazas del río Cigüela (unidades 22 y 23), presentes entre Villafranca de los Caballeros y Alcázar de San Juan, cuyo nivel inferior se ha explotado a unos 4 km al norte de la localidad. Las lagunas permanentes situadas en las inmediaciones y al norte del pueblo corresponden a fondos endorreicos (unidad 29), y al norte de la población se localiza el área encharcable más importante de la hoja.\nA escala de hoja, la cobertera está formada por materiales neógenos (conglomerados y arcillas de borde, limos rojos con yesos, margocalizas y calizas del páramo), costras carbonatadas plio-pleistocenas (unidad 21) y depósitos cuaternarios: llanura de inundación del Cigüela (unidad 28), coluviones, glacis, abanicos aluviales, fondos endorreicos y mantos eólicos.\nPor debajo de la cobertera, el zócalo está formado por materiales paleozoicos del Macizo Hercínico, sobre los que se disponen discordantes el Triásico y los depósitos terciarios.\nDesde el punto de vista geomorfológico, el entorno es llano, dominado por las formas fluviales asociadas al río Cigüela en la mitad occidental de la hoja y por formas lacustres y endorreicas, entre las que destacan las lagunas de Villafranca.\nEn cuanto a las condiciones hidrogeológicas, la existencia de lagunas permanentes y de áreas encharcables en el entorno indica la proximidad del agua subterránea a la superficie en determinadas zonas. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los depósitos neógenos y cuaternarios del valle del Cigüela, constituidos por materiales de granulometría variable (gravas, arenas, limos y arcillas), con posibles fondos endorreicos de naturaleza limo-arcillosa.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 713 – Alcázar de San Juan y memoria explicativa correspondiente.", "hoja": {"n": 713, "nombre": "Alcázar de San Juan"}, "revisado": true}, "villarrubia de los ojos": {"localidad": "Villarrubia de los Ojos", "texto": "La parcela objeto de estudio, situada en {direccion}, Villarrubia de los Ojos (Ciudad Real), se localiza en el sector oriental de los Montes de Toledo, al norte de la Cuenca del Guadiana, dentro de la Hoja 737 – Villarrubia de los Ojos del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLos relieves de la hoja están formados por metasedimentos cámbricos a ordovícicos de la Zona Centroibérica, deformados por las orogenias hercínica y alpina, rodeados por coberteras neógenas de la Llanura Manchega y por depósitos cuaternarios.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta. En su entorno, al pie de las sierras de La Calderina y de La Virgen, se desarrollan abanicos y conos aluviales pleistocenos (unidades 16 y 17), junto con coluviones y derrubios de ladera (unidad 15). Las márgenes del río Cigüela están ocupadas por calizas, margas y margas arenosas pliocenas (unidad 12), sobre las que se desarrollan encostramientos carbonatados plio-pleistocenos (unidades 13 y 14). Completan el registro cuaternario las playas secas y húmedas (unidades 22 y 23), los depósitos aluviales y de fondo de valle (unidad 26) y el manto eólico (unidad 27).\nEl sustrato es el zócalo paleozoico, constituido por calizas, pizarras, areniscas y cuarcitas del Cámbrico y del Ordovícico (unidades 1 a 10), entre las que destaca la Cuarcita Armoricana (unidad 9), que forma las sierras. Los materiales terciarios y cuaternarios se disponen discordantes sobre él.\nDesde el punto de vista geomorfológico, la hoja combina sierras y relieves aislados con zonas llanas situadas entre 600 y 700 m de altitud; el río Cigüela es el principal curso fluvial.\nEn cuanto a las condiciones hidrogeológicas, la hoja pertenece a la Cuenca Hidrográfica del Guadiana, y la memoria recoge un descenso importante de los niveles freáticos en las últimas décadas, con efectos sobre el Parque Nacional de Las Tablas de Daimiel. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los depósitos aluviales y de ladera que orlan las sierras paleozoicas y en la cobertera pliocena de la Llanura Manchega, con materiales de granulometría variable (gravas y cantos de cuarcita, arenas, limos, arcillas y niveles carbonatados).\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 737 – Villarrubia de los Ojos y memoria explicativa correspondiente.", "hoja": {"n": 737, "nombre": "Villarrubia de los Ojos"}, "revisado": true}, "villarta de san juan": {"localidad": "Villarta de San Juan", "texto": "La parcela objeto de estudio, situada en {direccion}, Villarta de San Juan (Ciudad Real), se localiza en el ámbito de la Llanura Manchega central, dentro de la Hoja 738 – Villarta de San Juan del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja se sitúa entre la depresión de la Llanura Manchega y la Cuenca del Tajo, en un corredor limitado por los últimos afloramientos paleozoicos de los Montes de Toledo, al oeste, y por las estribaciones de la Sierra de Altomira, al este. Está atravesada por el río Cigüela y por el Záncara, que forma parte de la denominada Llanura aluvial de San Juan.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta. En su entorno, la Llanura aluvial de San Juan está formada por arenas, gravas de cantos poligénicos y limos del Pleistoceno superior-Holoceno (unidad 11), con playas secas y húmedas (unidades 15 y 16) en las que se acumulan fangos y evaporitas en épocas de estío. Los fondos de valle del Cigüela están constituidos por limos y arcillas arenosas con cantos calizos (unidad 17) y por gravas, arenas y limo-arcillas (unidad 18). En el entorno de Villarta de San Juan y Arenas de San Juan se reconocen también mantos eólicos y dunas holocenos (unidad 20).\nPor debajo de los depósitos cuaternarios se encuentran materiales del Plioceno superior: margas, arcillas y margas arenosas con yesos locales (unidad 4) y, sobre todo, calizas, calizas margosas, areniscas, margas y arenas de origen lacustre-lagunar (unidad 5), coronadas por costras calcáreas (unidades 6 y 7), la más extensa de las cuales forma la superficie fundamental de la Llanura Manchega. A mayor profundidad, los sondeos y la geofísica indican materiales paleozoicos, triásicos y jurásicos bajo el Terciario.\nDesde el punto de vista geomorfológico, la mayor parte de la hoja es plana, con cotas entre 630 y 650 m, con desarrollo de formas kársticas (dolinas, uvalas y sumideros) y campos de dunas.\nEn cuanto a las condiciones hidrogeológicas, la zona forma parte del Sistema Acuífero 23 (Llanura Manchega), cuyo acuífero principal está constituido por los materiales neógenos y los carbonatos jurásicos y cretácicos del depocentro; los niveles arcillosos intercalados pueden originar acuíferos colgados. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los depósitos cuaternarios de la Llanura aluvial de San Juan y del valle del Cigüela, constituidos por arenas, gravas, limos y arcillas, apoyados sobre la serie pliocena carbonatada de la Llanura Manchega.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 738 – Villarta de San Juan y memoria explicativa correspondiente.", "hoja": {"n": 738, "nombre": "Villarta de San Juan"}, "revisado": true}, "daimiel": {"localidad": "Daimiel", "texto": "La parcela objeto de estudio, situada en {direccion}, Daimiel (Ciudad Real), se localiza en la llanura manchega occidental, dentro de la Hoja 760 – Daimiel del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja presenta un relieve llano, con cotas entre 605 m en el valle del Guadiana y 658 m, y combina un zócalo paleozoico con una cobertera neógena y cuaternaria, manifestaciones volcánicas plio-pleistocenas del Campo de Calatrava y un importante desarrollo de formas kársticas.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta. La unidad más extendida en la hoja son las calizas y margas del Plioceno superior (unidad 7), con espesores de hasta 100-110 m según sondeos y desarrollo de dolinas y uvalas, casi siempre recubiertas por costras calcáreas (unidades 8 y 9) y por depósitos cuaternarios. En las márgenes del Guadiana y de sus afluentes se reconocen terrazas encostradas (unidades 10 y 11) y fondos de valle (unidades 16 y 17). Al este de Daimiel se localiza el volcán de Las Tiñosas.\nEl zócalo es hercínico, de edad ordovícica, perteneciente a la Zona Centroibérica, y aflora únicamente en cerros aislados del cuadrante suroccidental (cuarcitas y pizarras, y Cuarcita Armoricana). Los datos geofísicos y de sondeos muestran depocentros neógenos de 400-500 m de espesor, controlados probablemente por fracturas del zócalo.\nDesde el punto de vista geomorfológico, destacan las superficies de erosión fosilizadas por costras, el relieve kárstico con dolinas y uvalas, el endorreísmo y las Tablas de Daimiel, zonas húmedas en las que el nivel freático llegaba a coincidir con los materiales aluviales.\nEn cuanto a las condiciones hidrogeológicas, la zona forma parte del acuífero de la Llanura Manchega (Sistema 23), contenido principalmente en las calizas pliocenas; la memoria recoge el descenso de los niveles piezométricos por sobreexplotación, con desecación de las Tablas y de las zonas húmedas próximas. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en la serie carbonatada pliocena de la llanura manchega, con costras calcáreas superficiales y posibles depósitos cuaternarios de cobertera, y con la posibilidad de formas kársticas (dolinas) rellenas de materiales finos.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 760 – Daimiel y memoria explicativa correspondiente.", "hoja": {"n": 760, "nombre": "Daimiel"}, "revisado": true}, "torralba de calatrava": {"localidad": "Torralba de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Torralba de Calatrava (Ciudad Real), se localiza en la llanura manchega occidental, en su transición hacia el Campo de Calatrava, dentro de la Hoja 760 – Daimiel del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja presenta un relieve llano y combina un zócalo paleozoico con una cobertera neógena y cuaternaria, manifestaciones volcánicas plio-pleistocenas del Campo de Calatrava y un importante desarrollo de formas kársticas.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta, pero indica que en Torralba de Calatrava se extienden llanuras aluviales de fondo de valle (unidades 16 y 17), potencialmente encharcables. La unidad más extendida en el entorno son las calizas y margas del Plioceno superior (unidad 7), recubiertas por costras calcáreas (unidades 8 y 9). Al sur de la localidad se reconocen depósitos hidromagmáticos del Pleistoceno inferior, ligados al vulcanismo del Campo de Calatrava.\nEl zócalo es hercínico, de edad ordovícica, perteneciente a la Zona Centroibérica, y aflora en los cerros cuarcíticos del cuadrante suroccidental de la hoja. Bajo la cobertera, los depocentros neógenos alcanzan 400-500 m de espesor.\nDesde el punto de vista geomorfológico, destacan las superficies de erosión fosilizadas por costras, el relieve kárstico con dolinas y uvalas, el endorreísmo y las llanuras aluviales asociadas al Guadiana y sus afluentes.\nEn cuanto a las condiciones hidrogeológicas, la zona forma parte del acuífero de la Llanura Manchega (Sistema 23), contenido principalmente en las calizas pliocenas. En las llanuras aluviales de fondo de valle el agua puede encontrarse próxima a la superficie en determinadas épocas. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los depósitos aluviales de fondo de valle y en la serie carbonatada pliocena encostrada de la llanura manchega, con posible presencia de materiales volcánicos en las proximidades.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 760 – Daimiel y memoria explicativa correspondiente.", "hoja": {"n": 760, "nombre": "Daimiel"}, "revisado": true}, "ciudad real": {"localidad": "Ciudad Real", "texto": "La parcela objeto de estudio, situada en {direccion}, Ciudad Real (Ciudad Real), se localiza en el ámbito de transición entre la llanura manchega occidental y el Campo de Calatrava, dentro de la Hoja 784 – Ciudad Real del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja presenta un relieve moderadamente accidentado, con cotas entre 530 m en el valle del Guadiana y 830 m en la Sierra de Navalonguilla. Sobre un sustrato paleozoico de la Zona Centroibérica, plegado y fracturado por la orogenia hercínica, se disponen corazas ferruginosas y depósitos pliocenos de relleno de cuenca, afectados por un vulcanismo numeroso (unos ochenta centros de emisión, más del 40 % de ellos hidromagmáticos) del Mioceno superior al Pleistoceno.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta. El Anticlinorio de Ciudad Real recorre el norte de la hoja desde Alcolea de Calatrava hasta Ciudad Real. La cobertera pliocena está formada por conglomerados y areniscas con cemento ferruginoso, fangos variolados y arenas (unidades 22 y 23), calizas y margas (unidades 24 y 25), arenas, gravas, fangos, margas y calizas (unidades 26 y 27) y la raña (unidad 28), coronados por costras calcáreas plio-pleistocenas (unidad 29). Intercalados aparecen materiales volcánicos: depósitos hidromagmáticos, piroclastos de caída y coladas de lava.\nEl sustrato está constituido por materiales paleozoicos (unidades 1 a 9), desde microconglomerados cuarcíticos hasta pizarras silúricas. En el Campo de Calatrava no afloran materiales mesozoicos ni paleógenos.\nDesde el punto de vista geomorfológico, el relieve se organiza en sierras paleozoicas de orientación subparalela que separan depresiones rellenas de materiales pliocenos y cuaternarios, con depresiones cerradas y cerros circulares asociados a los edificios volcánicos.\nEn cuanto a las condiciones hidrogeológicas, la memoria señala la abundancia de agua subterránea en la zona, aprovechada para regadío. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en el relleno plioceno del Campo de Calatrava, constituido por materiales detríticos (gravas, arenas, fangos y arcillas), niveles carbonatados y costras, con posible presencia de materiales volcánicos y del sustrato paleozoico a profundidad variable.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 784 – Ciudad Real y memoria explicativa correspondiente.", "hoja": {"n": 784, "nombre": "Ciudad Real"}, "revisado": true}, "pozuelo de calatrava": {"localidad": "Pozuelo de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Pozuelo de Calatrava (Ciudad Real), se localiza en el Campo de Calatrava, dentro de la Hoja 785 – Almagro del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja combina sierras paleozoicas, un relleno neógeno-cuaternario y un importante vulcanismo, con más de cincuenta centros de emisión de tipo estromboliano e hidromagmático, cuya fase principal en esta hoja corresponde al Plioceno superior-Pleistoceno inferior.\nLa memoria no asigna el casco urbano a una unidad cartográfica concreta. En su entorno, al norte de la laguna de Pozuelo, aflora una serie de yesoarenitas, margas yesíferas y yesos del Plioceno superior (unidad 17), recubierta por costras calcáreas del Plioceno superior-Pleistoceno inferior (unidad 20), que en el sector oriental aparecen deformadas por procesos volcánicos. Al norte del pueblo se encuentra la laguna de la Inesperada, con depósitos holocenos de fondo endorreico (unidades 26 y 27), y en las proximidades se localizan edificios volcánicos de melilititas olivínicas, como el Cabezo de Aguilar, al sur del maar de Palomarejo.\nEl sustrato está formado por materiales ordovícicos (unidades 1 a 4): cuarcitas y pizarras, Cuarcita Armoricana (unidad 2), Capas de Pochico y pizarras con Neseuretus; por debajo podría existir el Silúrico.\nDesde el punto de vista geomorfológico, se distinguen las sierras cuarcíticas del Campo de Calatrava, con conos volcánicos, maares y coladas, y una zona de transición con la llanura manchega, cuya superficie inferior encostrada se sitúa entre 650 y 620 m, con dolinas de origen kárstico.\nEn cuanto a las condiciones hidrogeológicas, la memoria señala el aprovechamiento de la abundante agua subterránea para regadío y la desecación de muchas lagunas endorreicas por el descenso del nivel freático regional. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en el relleno plioceno del Campo de Calatrava, con presencia de margas y yesos, costras calcáreas, depósitos lacustres y materiales volcánicos. La posible presencia de yesos en el terreno deberá tenerse en cuenta en la investigación geotécnica.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 785 – Almagro y memoria explicativa correspondiente.", "hoja": {"n": 785, "nombre": "Almagro"}, "revisado": true}, "valenzuela de calatrava": {"localidad": "Valenzuela de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Valenzuela de Calatrava (Ciudad Real), se localiza en el Campo de Calatrava, dentro de la Hoja 785 – Almagro del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja combina sierras paleozoicas, un relleno neógeno-cuaternario y un importante vulcanismo, con más de cincuenta centros de emisión de tipo estromboliano e hidromagmático, cuya fase principal en esta hoja corresponde al Plioceno superior-Pleistoceno inferior.\nLa memoria no asigna el casco urbano a una unidad cartográfica concreta ni describe los materiales sedimentarios del pueblo. Sí cita las coladas del volcán Cerro Gordo, de nefelinitas olivínicas, que se dirigen hacia el valle de Valenzuela, y un edificio de melilititas olivínicas al oeste del pueblo, apoyado sobre las sierras paleozoicas. En el conjunto de la hoja, el relleno de las depresiones está formado por fangos, arenas, calizas y margas del Plioceno superior, coronados por costras calcáreas (unidad 20).\nEl sustrato está formado por materiales ordovícicos (unidades 1 a 4): cuarcitas y pizarras, Cuarcita Armoricana (unidad 2), Capas de Pochico y pizarras con Neseuretus; por debajo podría existir el Silúrico.\nDesde el punto de vista geomorfológico, se distinguen las sierras cuarcíticas del Campo de Calatrava, con conos volcánicos, maares y coladas, y una zona de transición con la llanura manchega, cuya superficie inferior encostrada se sitúa entre 650 y 620 m, con dolinas de origen kárstico.\nEn cuanto a las condiciones hidrogeológicas, la memoria señala el aprovechamiento de la abundante agua subterránea para regadío y la desecación de muchas lagunas endorreicas por el descenso del nivel freático regional. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en un valle del Campo de Calatrava próximo a las sierras paleozoicas, con relleno plioceno y cuaternario y presencia de coladas volcánicas, por lo que el terreno puede incluir materiales sedimentarios, volcánicos y del sustrato paleozoico a profundidad variable.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 785 – Almagro y memoria explicativa correspondiente.", "hoja": {"n": 785, "nombre": "Almagro"}, "revisado": true}, "manzanares": {"localidad": "Manzanares", "texto": "La parcela objeto de estudio, situada en {direccion}, Manzanares (Ciudad Real), se localiza en el ámbito de la Llanura Manchega occidental, en su límite con los Campos de Montiel, dentro de la Hoja 786 – Manzanares del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja se sitúa entre la Llanura Manchega occidental y los Campos de Montiel. Sobre un basamento paleozoico de la Zona Centroibérica, deformado por la orogenia hercínica, se disponen materiales triásicos y jurásicos, depósitos pliocenos y cuaternarios, y dos conos volcánicos que marcan el límite oriental del Campo de Calatrava.\nLa memoria de la hoja no asigna el casco urbano a una unidad cartográfica concreta; la única referencia explícita al núcleo de Manzanares son los conos aluviales del Pleistoceno (unidad 17), situados en el borde norte de la hoja, en las proximidades del pueblo. La llanura está ocupada en gran parte por fangos y arenas del Plioceno superior (unidad 11), bajo una costra calcárea plio-pleistocena (unidad 16) que forma una superficie de erosión que abarca aproximadamente la mitad de la hoja. Las márgenes del río Azuer presentan terrazas del Pleistoceno superior (unidad 20) y depósitos de fondo de valle y llanura aluvial (unidades 21 y 22).\nBajo la llanura se han identificado materiales triásicos y carbonatos jurásicos, y a mayor profundidad el zócalo paleozoico ordovícico, que aflora en las sierras del suroeste y sureste de la hoja.\nDesde el punto de vista geomorfológico, la llanura manchega es casi plana, entre 690 y 650 m, con la superficie inferior encostrada, dolinas y uvalas, y está separada de los Campos de Montiel por el valle del río Azuer.\nEn cuanto a las condiciones hidrogeológicas, la memoria señala que la agricultura de regadío se apoya en la abundancia de aguas subterráneas, captadas mediante numerosos sondeos. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los depósitos pliocenos y cuaternarios de la llanura manchega, constituidos por fangos, arenas y conos aluviales, con costras calcáreas superficiales.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 786 – Manzanares y memoria explicativa correspondiente.", "hoja": {"n": 786, "nombre": "Manzanares"}, "revisado": true}, "ruidera": {"localidad": "Ruidera", "texto": "La parcela objeto de estudio, situada en {direccion}, Ruidera (Ciudad Real), se localiza en el ámbito de los Campos de Montiel, junto a las Lagunas de Ruidera, dentro de la Hoja 787 – Alhambra del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja distingue los relieves paleozoicos de la Sierra de Alhambra, al suroeste, y los materiales de la Cobertera Tabular de la Meseta, triásicos, jurásicos y miocenos, de los Campos de Montiel y de la plataforma jurásica de Ossa de Montiel, dispuestos de forma discordante sobre el Paleozoico.\nLa memoria no asigna el casco urbano a una unidad cartográfica concreta, pero describe con detalle el entorno de las Lagunas de Ruidera. En ambas márgenes del río Ruidera afloran las dolomías masivas, brechas dolomíticas y dolomías carniolares del Lías inferior (unidades 8, 9 y 10), sobre las que se disponen dolomías y calizas dolomíticas bien estratificadas del Lías medio-superior (unidad 11), con unos 35 m de espesor en Ruidera. Los carbonatos jurásicos se apoyan sobre las lutitas rojas y verdes con areniscas y yesos del Keuper (unidad 7), que aflora de forma casi continua en el ámbito de las lagunas. Los travertinos (unidades 20 y 25) forman barreras transversales al cauce que retienen las lagunas escalonadas.\nCompletan el registro los depósitos cuaternarios de fondo de valle, coluviones, depósitos aluvial-coluviales, glacis y arcillas de descalcificación (terra rossa), que tapizan dolinas.\nDesde el punto de vista geomorfológico, destaca la plataforma carbonatada de Ossa de Montiel, con una cota uniforme en torno a 920 m, y el valle del Alto Guadiana con su sistema de lagunas escalonadas separadas por barreras travertínicas.\nEn cuanto a las condiciones hidrogeológicas, el sistema de lagunas se mantiene por la circulación continua de agua a través de los carbonatos jurásicos. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los carbonatos jurásicos (dolomías y calizas) y en los travertinos del valle de Ruidera, con el Keuper arcilloso-yesífero a escasa profundidad y posibles formas kársticas. La presencia de yesos y de cavidades kársticas deberá tenerse en cuenta en la investigación geotécnica.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 787 – Alhambra y memoria explicativa correspondiente.", "hoja": {"n": 787, "nombre": "Alhambra"}, "revisado": true}, "moral de calatrava": {"localidad": "Moral de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Moral de Calatrava (Ciudad Real), se localiza en el centro-sur de la provincia, en el borde meridional del Campo de Calatrava, dentro de la Hoja 811 – Moral de Calatrava del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja se encuadra en el Macizo Hespérico. Sobre un Paleozoico ordovícico, casi siempre recubierto, se disponen discordantes los materiales cenozoicos: un relleno sedimentario mioceno-plioceno, el vulcanismo del Campo de Calatrava y los depósitos de la etapa de degradación plio-cuaternaria. No existe registro mesozoico.\nLa memoria no asigna el casco urbano a una unidad cartográfica concreta, pero indica que la cuenca de Moral tiene un depocentro de unos 150 m al suroeste de la localidad. Su relleno corresponde principalmente a lutitas y arenas con conglomerados, areniscas y calcimorfos del Mioceno-Plioceno (unidad 16), que constituyen la mayor parte de la serie, a paraconglomerados, arenas, arcillas y alteritas adosados a las sierras cuarcíticas (unidad 15) y a calizas y margocalizas pliocenas de origen lacustre o palustre (unidad 17), con materiales volcánicos intercalados. Completan el registro las costras carbonatadas y los depósitos cuaternarios (coluviones, abanicos, terrazas, glacis, fondos de valle y lagunas).\nEl sustrato está formado por pizarras y cuarcitas ordovícicas; la Cuarcita Armoricana (unidad 2) es el principal constructor del relieve, y en muchos lugares los materiales cenozoicos se apoyan directamente sobre el sustrato pizarroso.\nDesde el punto de vista geomorfológico, la hoja presenta relieves de 850-950 m al norte y oeste, de 750-850 m al sureste, y franjas más llanas hacia los 650 m asociadas a los ríos Jabalón y Sequillo, pertenecientes a la cuenca del Guadiana.\nEn cuanto a las condiciones hidrogeológicas, la zona pertenece a la cuenca del Guadiana. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en el relleno mioceno-plioceno de la cuenca de Moral, constituido fundamentalmente por lutitas y arenas con niveles de conglomerados y carbonatos, con el sustrato paleozoico a profundidad variable.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 811 – Moral de Calatrava y memoria explicativa correspondiente.", "hoja": {"n": 811, "nombre": "Moral de Calatrava"}, "revisado": true}, "almodovar del campo": {"localidad": "Almodóvar del Campo", "texto": "La parcela objeto de estudio, situada en {direccion}, Almodóvar del Campo (Ciudad Real), se localiza en el centro-sur de la provincia, en el ámbito del Macizo Hespérico, dentro de la Hoja 810 – Puertollano del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja se encuadra en el sur de la Zona Centroibérica, con predominio de materiales detríticos precámbricos, paleozoicos y cenozoicos, junto con rocas volcánicas del Mioceno superior al Pleistoceno inferior. El Precámbrico aflora al oeste, en la antiforma de Abenójar-Tirteafuera-Argamasilla.\nLa memoria cita Almodóvar del Campo en la descripción de los materiales más antiguos de la hoja. En las proximidades de la localidad afloran grauvacas y pizarras del Rifeense (unidad 1) y brechas intraformacionales del Vendiense (unidad 2), y en el propio pueblo, a la salida de la carretera de Brazatortas, conglomerados, areniscas, pizarras y grauvacas del Vendiense-Cámbrico inferior (unidad 3). Al sur de la localidad, en el flanco norte del Sinclinal de Puertollano, aparece un lentejón de la Formación de Base del Ordovícico (unidad 4). Las sierras están formadas por la Cuarcita Armoricana (unidad 5), cuyas vertientes se cubren de depósitos coluviales.\nEl sustrato está formado por los materiales precámbricos, sobre los que se dispone discordante el Paleozoico. En las depresiones, los materiales mio-pliocenos y cuaternarios rellenan las cuencas; en la de Argamasilla los sondeos atraviesan entre 50 y 100 m de relleno.\nDesde el punto de vista geomorfológico, la hoja presenta un sector centro-occidental relativamente llano, a 670-700 m, en el valle del Tirteafuera, y un relieve moderadamente accidentado en el resto, con cotas de 850-950 m.\nEn cuanto a las condiciones hidrogeológicas, la red hidrográfica pertenece a la cuenca del Guadiana, organizada en torno al río Tirteafuera. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los materiales detríticos precámbricos y paleozoicos (pizarras, grauvacas, areniscas, conglomerados y cuarcitas), con posibles recubrimientos coluviales y cuaternarios de espesor variable y diferente grado de alteración.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 810 – Puertollano y memoria explicativa correspondiente.", "hoja": {"n": 810, "nombre": "Puertollano"}, "revisado": true}, "hinojosas de calatrava": {"localidad": "Hinojosas de Calatrava", "texto": "La parcela objeto de estudio, situada en {direccion}, Hinojosas de Calatrava (Ciudad Real), se localiza en el extremo meridional de la meseta castellano-manchega, dentro de la Hoja 836 – Mestanza del Mapa Geológico de España a escala 1:50.000 (MAGNA 50), elaborado por el Instituto Geológico y Minero de España (IGME).\nLa hoja se sitúa en la Zona Lusooriental-Alcúdica de la Zona Centroibérica y comprende parte de dos grandes estructuras: el sinclinal de Puertollano y el anticlinal de Alcudia. Hinojosas de Calatrava se encuentra en el sector occidental de la hoja, en el área de Hinojosas-Cabezarrubias.\nLa memoria no asigna el casco urbano a una unidad cartográfica concreta, pero describe su entorno. Al sureste de Hinojosas afloran areniscas, limolitas y grauvacas del Alcudiense superior (unidad 7), y al suroeste, dolomías y calcoesquistos del Vendiense superior (unidad 9), sobre las que se dispone un pequeño sinclinal de conglomerados, grauvacas y areniscas grauváquicas del Cámbrico inferior. En el cerro Hinojar, al oeste de la localidad, afloran el conglomerado basal y los materiales de la Formación de Base del Ordovícico (unidades 10 y 11).\nEl sustrato está formado por las alternancias de grauvacas y limolitas turbidíticas y las brechas intraformacionales del Alcudiense inferior (unidades 5 y 6), sobre las que el Alcudiense superior descansa en discordancia, localmente sobre una banda de paleoalteración de pizarras y grauvacas disgregadas, enrojecidas y ferruginizadas.\nDesde el punto de vista geomorfológico, el relieve está formado por llanuras limitadas por sierras bajas de dirección ONO-ESE, modificado por el encajamiento de los ríos Montoro y Fresnedas.\nEn cuanto a las condiciones hidrogeológicas, el sustrato está constituido mayoritariamente por materiales precámbricos y paleozoicos de baja permeabilidad primaria. No obstante, la presencia, profundidad y posición del nivel freático en la parcela concreta no pueden determinarse a partir exclusivamente de la cartografía MAGNA 50, debiendo ser comprobadas, en su caso, mediante la investigación geotécnica o hidrogeológica correspondiente.\nEn consecuencia, desde el punto de vista geológico regional, el entorno de la parcela se encuadra en los materiales precámbricos y cámbricos del Alcudiense (areniscas, grauvacas, limolitas, dolomías y conglomerados), con posibles niveles de alteración y recubrimientos de ladera de espesor variable.\nLa información obtenida de la cartografía MAGNA 50 tiene carácter regional, por lo que la identificación definitiva de los materiales presentes en la parcela, su espesor, estado de compacidad o consistencia, nivel freático y comportamiento geotécnico deberá establecerse mediante la investigación geotécnica realizada específicamente en el emplazamiento.\nFuente: Instituto Geológico y Minero de España (IGME), Mapa Geológico de España, escala 1:50.000 (MAGNA 50), Hoja 836 – Mestanza y memoria explicativa correspondiente.", "hoja": {"n": 836, "nombre": "Mestanza"}, "revisado": true}};
+const MG_KEY = 'golpeos-marcos-v1';
+let mgLib = {}, mgCol = null, sample = null, mgTimer = null, mgOcupado = false;
+try { mgLib = JSON.parse(localStorage.getItem(MG_KEY) || '{}') || {}; } catch (e) { mgLib = {}; }
+const clave = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const conDir = (txt, dir) => dir ? txt.split('{direccion}').join(dir) : txt.split('situada en {direccion}, ').join('').split('{direccion}').join('la dirección indicada');
+const sinDir = (txt, dir) => dir && dir.length > 4 ? txt.split(dir).join('{direccion}') : txt;
+function mgLinks(h) {
+  const box = $('mgLinks'); box.textContent = '';
+  const n = h && Number.isInteger(+h.n) && +h.n > 0 && +h.n < 1200 ? +h.n : 0; if (!n) return;
+  const a1 = document.createElement('a'); a1.href = 'https://info.igme.es/cartografiadigital/geologica/Magna50Hoja.aspx?Id=' + n; a1.target = '_blank'; a1.rel = 'noopener';
+  a1.textContent = `Hoja ${n}${h.nombre ? ' ' + h.nombre : ''} (IGME)`;
+  const a2 = document.createElement('a'); a2.href = 'https://info.igme.es/cartografiadigital/datos/magna50/memorias/MMagna' + String(n).padStart(4, '0') + '.pdf'; a2.target = '_blank'; a2.rel = 'noopener';
+  a2.textContent = 'Memoria (PDF)';
+  box.append(a1, ' · ', a2);
+}
+function mgEstado(txt, aviso) { const e = $('mgEstado'); e.textContent = txt || ''; e.className = aviso ? 'aviso' : ''; }
+function mgPintar() {
+  const c = E().cli || {};
+  mgLinks(c.marco_hoja);
+  if (!c.marco_geologico) mgEstado('');
+  else if (c.marco_origen === 'claude') mgEstado('Borrador de Claude sin revisar: compruébalo con la memoria de la hoja antes del informe.', true);
+  else if (c.marco_origen === 'biblioteca') mgEstado('Texto guardado para ' + (c.localidad || 'esta localidad') + '.');
+  else mgEstado('');
+  $('mgGen').hidden = !sample || mgOcupado;
+}
+function mgGuardarLib(loc, entrada) {
+  const k = clave(loc); if (!k) return;
+  mgLib[k] = { ...entrada, localidad: loc.trim(), updated: Date.now() };
+  try { localStorage.setItem(MG_KEY, JSON.stringify(mgLib)); } catch (e) {}
+  if (token && esAdmin()) api('PUT', '/api/marcos/' + encodeURIComponent(k), mgLib[k]).catch(() => {});
+}
+function mgBuscar(loc) {
+  const k = clave(loc); if (!k) return null;
+  if (mgLib[k]) return { ...mgLib[k], de: 'biblioteca' };
+  const prev = Object.values(store).filter(x => x.id !== E().id && x.cli && clave(x.cli.localidad) === k && x.cli.marco_geologico)
+    .sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+  if (prev) return { texto: sinDir(prev.cli.marco_geologico, prev.cli.direccion), hoja: prev.cli.marco_hoja, revisado: prev.cli.marco_origen !== 'claude', de: 'biblioteca' };
+  const kb = MG_BASE[k] ? k : Object.keys(MG_BASE).find(x => x.startsWith(k + ' '));   // «Bolaños» = «Bolaños de Calatrava»
+  if (kb) return { ...MG_BASE[kb], de: 'biblioteca' };
+  return null;
+}
+function mgAplicar(r) {
+  const c = E().cli;
+  c.marco_geologico = conDir(r.texto, (c.direccion || '').trim());
+  c.marco_hoja = r.hoja || null;
+  c.marco_origen = r.revisado === false ? 'claude' : 'biblioteca';
+  guardar(); renderCli();
+}
+async function mgGenerar(forzar) {
+  const e = E(), c = e.cli || {}, loc = (c.localidad || '').trim();
+  if (!sample || !loc || mgOcupado) return;
+  if (c.marco_geologico && !forzar) return;
+  if (forzar && c.marco_geologico && !(await dialogo('¿Sustituir el marco geológico actual por un borrador nuevo de Claude?', '', false))) return;
+  mgOcupado = true; mgPintar(); mgEstado(`Buscando la hoja MAGNA 50 de ${loc} y redactando el marco geológico…`);
+  const ejemplo = MG_BASE['tomelloso'].texto;
+  const prompt = `Eres geólogo y redactas el apartado "Marco geológico" de un estudio geotécnico para edificación en España.
+Localidad: ${loc}
+Dirección de la parcela: ${(c.direccion || '').trim() || '(sin indicar)'}
+
+Tarea:
+1. Identifica la hoja del Mapa Geológico de España a escala 1:50.000 (MAGNA 50, IGME, 2ª serie) en la que está el casco urbano de esa localidad: número y nombre de la hoja.
+2. Redacta el marco geológico con lo que recoge esa hoja y su memoria: contexto regional, unidades cartográficas sobre las que se asienta el núcleo urbano (litología, edad), sustrato, geomorfología e hidrogeología a escala regional, y la advertencia de que la información es regional y la investigación geotécnica de la parcela es la que define el terreno. Termina con una línea "Fuente: ..." citando la hoja.
+3. Usa exactamente el texto {direccion} donde vaya la dirección de la parcela, como en el ejemplo.
+4. No inventes. Si no estás seguro de un número de unidad cartográfica, de un espesor o de una edad, no lo pongas: descríbelo de forma general. Si no estás seguro de la hoja, dilo en "aviso".
+5. Español técnico, en párrafos separados por salto de línea, sin títulos, sin viñetas ni markdown, extensión parecida al ejemplo.
+
+Ejemplo de estilo (Tomelloso):
+${ejemplo}
+
+Responde SOLO con JSON: {"hoja_numero": entero o null, "hoja_nombre": "texto", "texto": "marco geológico", "aviso": "dudas concretas o cadena vacía"}`;
+  try {
+    const r = await api('POST', '/api/claude', { prompt });
+    if (!r || typeof r.texto !== 'string' || r.texto.trim().length < 200) throw new Error('respuesta vacía');
+    if (E().id !== e.id || (e.cli.marco_geologico && !forzar) || clave(e.cli.localidad) !== clave(loc)) return;
+    const n = parseInt(r.hoja_numero, 10);
+    const entrada = { texto: r.texto.trim(), hoja: n ? { n, nombre: String(r.hoja_nombre || '').slice(0, 60) } : null, revisado: false };
+    mgGuardarLib(loc, entrada); mgAplicar(entrada);
+    if (r.aviso) $('msg').textContent = 'Claude avisa sobre el marco geológico: ' + String(r.aviso).slice(0, 300);
+  } catch (err) {
+    mgEstado(err && err.code === 'rate_limited' ? 'Claude está ocupado ahora: prueba en un rato con «Generar con Claude».' : 'No se ha podido generar el marco geológico: pégalo a mano o prueba otra vez.', true);
+    mgOcupado = false; $('mgGen').hidden = !sample; return;
+  } finally { mgOcupado = false; }
+  mgPintar();
+}
+$('mgGen').addEventListener('click', () => mgGenerar(true));
+const entornoAuto = loc => `La parcela objeto de estudio se encuentra en la zona urbana y consolidada de la localidad de ${loc}.`;
+$('cf').addEventListener('change', async ev => {
+  const el = ev.target.closest('[data-c="localidad"]'); if (!el) return;
+  const e = E(), c = e.cli, loc = (c.localidad || '').trim(); if (!loc) return;
+  if (clave(loc) === c.marco_loc) return;                       // misma localidad que ya estaba
+  // entorno: se rehace si estaba vacío o era la frase automática (de esta u otra localidad)
+  if (!c.entorno || /^La parcela objeto de estudio se encuentra en la zona urbana y consolidada de la localidad de .*\.$/.test(c.entorno.trim())) c.entorno = entornoAuto(loc);
+  // marco geológico: se cambia si estaba vacío o lo puso la web; si lo escribiste tú, pregunta
+  if (c.marco_geologico && c.marco_origen === 'manual' &&
+      !(await dialogo(`Has cambiado la localidad a «${loc}». ¿Sustituir el marco geológico que escribiste por el de ${loc}?`, '', false))) {
+    c.marco_loc = clave(loc); guardar(); renderCli(); return;
+  }
+  if (E().id !== e.id) return;
+  c.marco_geologico = ''; c.marco_hoja = null; c.marco_origen = '';
+  c.marco_loc = clave(loc);
+  guardar(); renderCli();
+  const r = mgBuscar(loc);
+  if (r) { mgAplicar(r); $('msg').textContent = `Marco geológico de ${loc} sacado de tu biblioteca.`; }
+  else mgGenerar(false);
+});
+// si cambias la dirección después, el marco puesto por la web se rehace con la nueva
+$('cf').addEventListener('change', ev => {
+  if (!ev.target.closest('[data-c="direccion"]')) return;
+  const c = E().cli;
+  if (!c.localidad || !c.marco_geologico || c.marco_origen === 'manual') return;
+  const r = mgBuscar(c.localidad); if (r) mgAplicar(r);
+});
+// lo que corrijas a mano se guarda como el texto de esa localidad
+$('cf').addEventListener('input', ev => {
+  const el = ev.target.closest('[data-c="marco_geologico"]'); if (!el) return;
+  const c = E().cli; c.marco_origen = 'manual'; mgPintar();
+  clearTimeout(mgTimer);
+  mgTimer = setTimeout(() => { if (c.localidad && c.marco_geologico && c.marco_geologico.trim().length > 100) mgGuardarLib(c.localidad, { texto: sinDir(c.marco_geologico, (c.direccion || '').trim()), hoja: c.marco_hoja || null, revisado: true }); }, 1500);
+});
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const largo = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${+m[3]} de ${MESES[m[2] - 1]} de ${m[1]}` : ''; };
+const DESC = {
+  fecha: 'Fecha del informe', cliente: 'Nombre completo del cliente · Pasa solo a la ficha del Excel de ensayos (DPSH)',
+  dni_cliente: 'DNI o CIF del cliente', telefono_cliente: 'Teléfono del cliente', email_cliente: 'Correo del cliente',
+  localidad: 'Municipio donde se ubica la parcela · Pasa solo a la ficha del Excel de ensayos (DPSH)',
+  direccion: 'Dirección completa · Pasa solo a la ficha del Excel de ensayos (DPSH)', ref_catastral: 'Referencia catastral de la parcela',
+  superficie: 'Superficie construida en m2', estado_solar: 'Estado del solar en el momento de la visita', entorno: 'Entorno del solar',
+  obra: 'Tipo de obra · Pasa solo a la ficha del Excel de ensayos (DPSH)', construccion_a_realizar: 'Construcción proyectada (ej.: una vivienda unifamiliar)',
+  num_plantas: 'Número de plantas sobre rasante', sotano: 'Texto sobre sótano (ej.: sin sótano)',
+  tipo_construccion: 'Tipo de construcción según CTE (C-0 a C-4). Sale en negrita en el informe', tipo_terreno: 'Grupo de terreno según CTE (T-1 / T-2 / T-3). Sale en negrita en el informe',
+  fecha_dpsh: 'Fecha de realización de los ensayos DPSH', num_muestras: 'Número de tomas de muestras', texto_sulfatos: 'Texto conclusión sulfatos',
+  antecedentes: 'Otros antecedentes (texto libre; vacío = no sale)', incluir_losa: 'Sí: el informe incluye la tensión y los asientos de la losa',
+  imagen_ubicacion_1: 'Ruta imagen mapa de zona', imagen_ubicacion_2: 'Ruta imagen foto aérea solar', imagen_geologia_1: 'Ruta imagen mapa geológico 1', imagen_geologia_2: 'Ruta imagen mapa geológico 2'
+};
+function filasDatos() {
+  const e = E(), c = e.cli || {};
+  const v = k => c[k] ?? '';
+  const orden = ['fecha', 'cliente', 'dni_cliente', 'telefono_cliente', 'email_cliente', 'localidad', 'direccion', 'ref_catastral', 'superficie', 'estado_solar',
+    'num_muestras', 'texto_sulfatos', 'imagen_ubicacion_1', 'imagen_ubicacion_2', 'imagen_geologia_1', 'imagen_geologia_2', 'tipo_construccion', 'tipo_terreno',
+    'imagen_dpl1', 'imagen_dpl2', 'imagen_dpl3', 'imagen_muestras', 'foto_portada', 'entorno', 'obra', 'incluir_losa', 'fecha_dpsh', 'construccion_a_realizar', 'num_plantas', 'sotano', 'antecedentes'];
+  const val = {
+    fecha: largo(hoy()), fecha_dpsh: largo(e.fecha), texto_sulfatos: c.texto_sulfatos ?? SULFATOS,
+    imagen_dpl1: 'imagenes/imagen_dpl1.jpg', imagen_dpl2: 'imagenes/imagen_dpl2.jpg', imagen_dpl3: 'imagenes/imagen_dpl3.jpg',
+    imagen_muestras: 'imagenes/imagen_muestras.jpg', foto_portada: 'imagenes/foto_portada.jpg',
+    imagen_ubicacion_1: 'imagenes/imagen_ubicacion_1.jpg', imagen_ubicacion_2: 'imagenes/imagen_ubicacion_2.jpg',
+    imagen_geologia_1: 'imagenes/imagen_geologia_1.png', imagen_geologia_2: 'imagenes/imagen_geologia_2.png',
+    tipo_construccion: v('tipo_construccion') || 'C-0', tipo_terreno: v('tipo_terreno') || 'T-1', incluir_losa: v('incluir_losa') || 'No'
+  };
+  const filas = [['Campo', 'Valor', 'Descripción']];
+  for (const k of orden) {
+    let x = k in val ? val[k] : v(k);
+    if (['superficie', 'num_plantas', 'num_muestras'].includes(k) && x !== '' && !isNaN(String(x).replace(',', '.'))) x = Number(String(x).replace(',', '.'));
+    filas.push([k, x === '' ? null : x, DESC[k] || '']);
+  }
+  return filas;
+}
+function csvTexto() {
+  const e = E();
+  const filas = ['expediente;' + e.nombre, 'fecha;' + (e.fecha || ''), 'rechazo;' + e.rechazo, 'nivel_freatico;' + (e.nf || ''), 'profundidad;DPSH1;DPSH2;DPSH3'];
+  for (let i = 0; i < N; i++) filas.push([fmt(i * STEP), ...[1, 2, 3].map(k => e.dpsh[k][i] ?? '')].join(';'));
+  [1, 2, 3].forEach(k => { const o = (e.obs || {})[k]; if (o) filas.push(`obs_DPSH${k};"${o.replace(/"/g, '""')}"`); });
+  return filas.join('\r\n');
+}
+
+async function cargarMarcos() {
+  try {
+    const lista = await api('GET', '/api/marcos');
+    let ch = false;
+    for (const r of lista) { if (!r || !r.texto) continue; const k = clave(r.localidad); if (!mgLib[k] || (r.updated || 0) > (mgLib[k].updated || 0)) { mgLib[k] = r; ch = true; } }
+    for (const [k, l] of Object.entries(mgLib)) { const r = lista.find(d => clave(d.localidad) === k); if (!r || (l.updated || 0) > (r.updated || 0)) api('PUT', '/api/marcos/' + encodeURIComponent(k), l).catch(() => {}); }
+    if (ch) try { localStorage.setItem(MG_KEY, JSON.stringify(mgLib)); } catch (e) {}
+  } catch (err) {}
+}
+
+// ---- sesión
+function pedirLogin(txt) {
+  token = ''; localStorage.removeItem(TK_KEY);
+  $('lSrv').hidden = !CONFIG_APK;
+  document.querySelectorAll('#fLogin label:not(#lSrv)').forEach(l => { l.hidden = CONFIG_APK; l.querySelector('input').required = !CONFIG_APK; });
+  $('fLogin').querySelector('button').textContent = CONFIG_APK ? 'Guardar servidor' : 'Entrar';
+  $('cambiarSrv').hidden = !APK || CONFIG_APK;
+  $('srv').value = API; $('lErr').textContent = txt || ''; $('login').hidden = false;
+  if (yo) $('lUs').value = yo.usuario;
+}
+function aplicarRol() {
+  document.querySelectorAll('.solo-admin').forEach(el => { el.hidden = !esAdmin(); });
+  $('cli').hidden = !esAdmin(); $('nuevo').hidden = !esAdmin(); $('borrar').hidden = !esAdmin();
+  $('quien').textContent = yo ? `${yo.nombre} (${yo.rol === 'admin' ? 'administrador' : 'trabajador'})` + (APK ? ' · ' + location.host : '') : '';
+  sample = yo && yo.claude ? true : null; mgPintar();
+}
+$('fLogin').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const srv = ($('lSrv').hidden ? API : $('srv').value.trim()).replace(/\/+$/, '');
+  let base = /^https?:\/\//.test(srv) ? srv : 'http://' + srv;
+  if (CONFIG_APK) {
+    if (!/:\d+$/.test(base)) base += ':8099';
+    window.GolpeosAndroid.setServidor(base);          // la app se vuelve a abrir ya con la dirección de la Raspberry
+    return;
+  }
+  $('lErr').textContent = 'Entrando…';
+  try {
+    const r = await fetch(base + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: $('lUs').value.trim(), password: $('lPw').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $('lErr').textContent = d.detail || 'No se ha podido entrar'; return; }
+    if (yo && yo.id !== d.usuario.id) { for (const x of Object.values(store)) if (x.srv) delete store[x.id]; guardarLocal(); }
+    API = base; token = d.token; yo = d.usuario;
+    localStorage.setItem(SRV_KEY, API); localStorage.setItem(TK_KEY, token); localStorage.setItem(YO_KEY, JSON.stringify(yo));
+    $('lPw').value = ''; $('login').hidden = true;
+    try { yo = { ...yo, ...(await api('GET', '/api/yo')) }; localStorage.setItem(YO_KEY, JSON.stringify(yo)); } catch (e) {}
+    aplicarRol(); await sincronizar(); await pendientes();
+  } catch (err) { $('lErr').textContent = 'No se encuentra el servidor. ¿Está Tailscale activo y la dirección bien puesta?'; }
+});
+$('cambiarSrv').addEventListener('click', () => { if (window.GolpeosAndroid) window.GolpeosAndroid.setServidor(''); });
+$('salir').addEventListener('click', async () => {
+  if (Object.values(store).some(x => x.sucio && !x.ejemplo) && !(await dialogo('Hay cambios sin enviar al servidor. Si cierras la sesión se quedan en este móvil hasta que vuelvas a entrar. ¿Cerrar sesión?', '', false))) return;
+  try { await api('POST', '/api/logout'); } catch (e) {}
+  pedirLogin('');
+});
+
+// ---- administración
+let asigUsuarios = [];
+async function cargarAdmin() {
+  if (!esAdmin() || !token) return;
+  try {
+    const [st, us] = await Promise.all([api('GET', '/api/estado'), api('GET', '/api/usuarios')]);
+    asigUsuarios = us;
+    $('admRes').textContent = `OneDrive: ${st.onedrive}` + (st.pendientes ? ` · ${st.pendientes} pendiente(s)` : '');
+    $('odEst').textContent = st.onedrive === 'conectado' ? `Conectado${st.cuenta ? ' como ' + st.cuenta : ''}. Carpeta: ${st.carpeta}.`
+      : !st.client_id ? 'Falta el identificador de la aplicación de Microsoft (onedrive_client_id) en la configuración del complemento.'
+      : 'Estado: ' + st.onedrive + '.';
+    $('odAcc').innerHTML = st.onedrive === 'conectado' ? '<button class="btn" type="button" data-od="desconectar">Desconectar</button>' : (st.client_id ? '<button class="btn" type="button" data-od="conectar">Conectar OneDrive</button>' : '');
+    if (st.onedrive === 'conectado') $('odCod').hidden = true;
+    $('cola').innerHTML = st.cola.length ? st.cola.map(c => `<li>${esc({ foto: 'Foto', csv: 'Golpeos (CSV)', datos: 'Datos_informe.xlsx', carpeta: 'Crear carpeta y copiar plantillas', renombrar: 'Renumerar fotos de trabajo', borrar_foto: 'Borrar foto' }[c.tipo] || c.tipo)} · ${esc(c.expediente)}${c.error ? ' · <i>' + esc(c.error) + '</i>' : ''}</li>`).join('') : '<li>Nada pendiente.</li>';
+    $('usuarios').innerHTML = us.map(u => `<div class="u"><span><b>${esc(u.nombre)}</b> · ${esc(u.usuario)} · ${u.rol === 'admin' ? 'administrador' : 'trabajador'}${u.activo ? '' : ' · <i>desactivado</i>'}</span><span class="fila">`
+      + `<button class="btn" type="button" data-u="${u.id}" data-acc="pw">Cambiar contraseña</button>`
+      + (u.id !== yo.id ? `<button class="btn" type="button" data-u="${u.id}" data-acc="act">${u.activo ? 'Desactivar' : 'Activar'}</button>` : '') + '</span></div>').join('');
+    pintarAsig();
+  } catch (err) { $('odEst').textContent = 'No se puede consultar el servidor: ' + err.message; }
+}
+function pintarAsig() {
+  const e = E(), tr = asigUsuarios.filter(u => u.rol !== 'admin' && u.activo);
+  $('asig').innerHTML = tr.length ? tr.map(u => `<label class="chk"><input type="checkbox" data-asig="${u.id}"${(e.asignados || []).includes(u.id) ? ' checked' : ''}> ${esc(u.nombre)}</label>`).join('')
+    : '<p>No hay trabajadores: añádelos abajo.</p>';
+}
+$('asig').addEventListener('change', ev => {
+  const c = ev.target.closest('[data-asig]'); if (!c) return;
+  const id = +c.dataset.asig, a = new Set(E().asignados || []);
+  c.checked ? a.add(id) : a.delete(id); E().asignados = [...a]; guardar();
+});
+$('odAcc').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-od]'); if (!b) return;
+  try {
+    if (b.dataset.od === 'conectar') {
+      const d = await api('POST', '/api/onedrive/conectar');
+      $('odUrl').href = /^https:\/\//.test(d.url) ? d.url : 'https://microsoft.com/devicelogin'; $('odUrl').textContent = d.url; $('odCode').textContent = d.codigo; $('odCod').hidden = false;
+      const t0 = Date.now(), iv = setInterval(async () => { await cargarAdmin(); if (!$('odCod').hidden && Date.now() - t0 < 900000) return; clearInterval(iv); }, 5000);
+    } else if (await dialogo('¿Desconectar OneDrive? Lo pendiente esperará hasta que lo vuelvas a conectar.', '', false)) { await api('POST', '/api/onedrive/desconectar'); }
+  } catch (err) { $('odEst').textContent = err.message; }
+  cargarAdmin();
+});
+$('reintentar').addEventListener('click', async () => { try { await api('POST', '/api/cola/reintentar'); } catch (e) {} setTimeout(cargarAdmin, 3000); });
+$('enviar').addEventListener('click', async () => {
+  await subir();
+  try { await api('POST', `/api/expedientes/${encodeURIComponent(E().id)}/enviar`); $('msg').textContent = 'En cola: carpeta, golpeos y Datos_informe.xlsx van a OneDrive en unos segundos.'; }
+  catch (err) { $('msg').textContent = E().srv ? 'No se ha podido: ' + err.message : 'El expediente aún no está en el servidor (sin conexión).'; }
+  cargarAdmin();
+});
+$('uAdd').addEventListener('click', async () => {
+  try {
+    await api('POST', '/api/usuarios', { nombre: $('uNom').value.trim(), usuario: $('uUs').value.trim(), password: $('uPw').value });
+    $('uNom').value = $('uUs').value = $('uPw').value = ''; $('msg').textContent = 'Trabajador añadido. Márcalo en «Quién hace este expediente».';
+  } catch (err) { $('msg').textContent = err.message; }
+  cargarAdmin();
+});
+$('usuarios').addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-u]'); if (!b) return;
+  const u = asigUsuarios.find(x => x.id === +b.dataset.u);
+  try {
+    if (b.dataset.acc === 'pw') { const pw = await dialogo(`Nueva contraseña para ${u.nombre} (6 o más caracteres):`, '', true); if (!pw) return; await api('PUT', '/api/usuarios/' + u.id, { password: pw }); $('msg').textContent = 'Contraseña cambiada.'; }
+    else await api('PUT', '/api/usuarios/' + u.id, { activo: !u.activo });
+  } catch (err) { $('msg').textContent = err.message; }
+  cargarAdmin();
+});
+$('adm').addEventListener('toggle', () => { if ($('adm').open) cargarAdmin(); });
+
+// ---- arranque
+if (token && API && !CONFIG_APK) { aplicarRol(); sincronizar().then(pendientes); } else pedirLogin('');
+setInterval(() => { if (document.visibilityState === 'visible' && token) { sincronizar(); if ($('adm').open) cargarAdmin(); } }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && token) sincronizar(); });
+pendientes();
+
+tramo = inicio();
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+name: APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'golpeos/web/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Meter la web dentro del APK
+        run: |
+          rm -rf android/app/src/main/assets/web
+          mkdir -p android/app/src/main/assets
+          cp -r golpeos/web android/app/src/main/assets/web
+
+      - name: Llave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.GOLPEOS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/golpeos.jks"
+            echo "GOLPEOS_KEYSTORE=$RUNNER_TEMP/golpeos.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin el secreto GOLPEOS_KEYSTORE_B64 el APK se firma con una llave de prueba y no se podrá actualizar encima del anterior."
+          fi
+
+      - name: Compilar
+        env:
+          GOLPEOS_KEYSTORE_PASSWORD: ${{ secrets.GOLPEOS_KEYSTORE_PASSWORD }}
+          GOLPEOS_VERSION_CODE: ${{ github.run_number }}
+          GOLPEOS_VERSION_NAME: 1.0.${{ github.run_number }}
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+
+      - name: Renombrar
+        run: cp android/app/build/outputs/apk/release/app-release.apk GolpeosDPSH-1.0.${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GolpeosDPSH-1.0.${{ github.run_number }}
+          path: GolpeosDPSH-*.apk
+
+      - name: Publicar en «Releases»
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Golpeos DPSH 1.0.${{ github.run_number }}
+          files: GolpeosDPSH-*.apk
