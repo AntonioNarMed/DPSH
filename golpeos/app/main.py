@@ -12,6 +12,7 @@ import os
 import secrets
 import shutil
 import sqlite3
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -57,8 +58,30 @@ def opciones():
 OPT = opciones()
 
 # ---------------------------------------------------------------- base de datos
-con = sqlite3.connect(DATA / 'golpeos.db', check_same_thread=False, isolation_level=None)
-con.row_factory = sqlite3.Row
+_hilo = threading.local()
+
+
+class _Con:
+    """Una conexión a SQLite por hilo: FastAPI atiende peticiones a la vez y una sola conexión compartida
+    devolvía resultados cruzados (sesiones «caducadas» de repente, errores 500)."""
+
+    def _c(self):
+        c = getattr(_hilo, 'c', None)
+        if c is None:
+            c = sqlite3.connect(DATA / 'golpeos.db', isolation_level=None, timeout=30)
+            c.row_factory = sqlite3.Row
+            c.execute('PRAGMA busy_timeout=30000')
+            _hilo.c = c
+        return c
+
+    def execute(self, *a):
+        return self._c().execute(*a)
+
+    def executescript(self, s):
+        return self._c().executescript(s)
+
+
+con = _Con()
 con.executescript('''
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS usuarios(id INTEGER PRIMARY KEY, usuario TEXT UNIQUE, nombre TEXT, rol TEXT, sal TEXT, hash TEXT, activo INTEGER DEFAULT 1);
@@ -257,7 +280,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.0.0'}
+    return {'ok': True, 'version': '1.0.2'}
 
 
 @app.post('/api/login')

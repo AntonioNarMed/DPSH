@@ -146,7 +146,13 @@ async function api(metodo, ruta, cuerpo, form) {
   let r;
   try { r = await fetch(API + ruta, { method: metodo, headers: h, body: form ? cuerpo : (cuerpo ? JSON.stringify(cuerpo) : undefined), signal: ctl.signal }); }
   catch (e) { throw new ErrApi('sin conexión', 0); } finally { clearTimeout(t); }
-  if (r.status === 401) { pedirLogin('La sesión ha caducado: vuelve a entrar.'); throw new ErrApi('sesión', 401); }
+  if (r.status === 401) {
+    // antes de echar al usuario, se comprueba otra vez la sesión (un fallo puntual no debe cerrarla)
+    let sigue = false;
+    try { sigue = (await fetch(API + '/api/yo', { headers: { Authorization: 'Bearer ' + token } })).ok; } catch (e) { sigue = true; }
+    if (!sigue) { pedirLogin('La sesión ha caducado: vuelve a entrar.'); throw new ErrApi('sesión', 401); }
+    throw new ErrApi('Fallo puntual del servidor, se reintentará', 503);
+  }
   let d = null; try { d = await r.json(); } catch (e) {}
   if (!r.ok) throw new ErrApi((d && d.detail) || ('Error ' + r.status), r.status);
   return d;
