@@ -30,7 +30,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig (ks != null && file(ks).exists()) ? signingConfigs.golpeos : signingConfigs.debug
+            signingConfig = (ks != null && file(ks).exists()) ? signingConfigs.golpeos : signingConfigs.debug
         }
     }
 
