@@ -38,6 +38,11 @@ rep('.sync{font-size:13px;opacity:.85;margin-top:6px}', '''.sync{font-size:13px;
 .login .err{color:#a33;font-size:14px;min-height:1.2em}
 .login small{color:var(--mute);font-size:13px}''')
 
+# superficie del solar (la plantilla del informe la tiene)
+rep('''    <label>Superficie construida (m²)<input data-c="superficie" inputmode="decimal"></label>''',
+    '''    <label>Superficie del solar (m²)<input data-c="superficie_solar" inputmode="decimal"></label>
+    <label>Superficie construida (m²)<input data-c="superficie" inputmode="decimal"></label>''')
+
 # ------------------------------------------------------------------ fotos y sección de Excel
 rep('<p>Se guardan con el nombre que usa el informe y van en el ZIP, dentro de la carpeta Imagenes.</p>',
     '<p>Se guardan con el nombre que usa el informe y van solas a INFORME\\Imagenes del expediente en OneDrive.</p>')

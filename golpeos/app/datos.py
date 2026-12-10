@@ -2,6 +2,7 @@
 import datetime as dt
 import io
 import re
+from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook, load_workbook
 
@@ -12,7 +13,7 @@ SULFATOS = ('No se ha detectado contenido en sulfatos suficiente en el terreno, 
             'necesario el uso de cementos especiales en el hormigón.')
 
 ORDEN = ['fecha', 'cliente', 'dni_cliente', 'telefono_cliente', 'email_cliente', 'localidad', 'direccion',
-         'ref_catastral', 'superficie', 'estado_solar', 'num_muestras', 'texto_sulfatos',
+         'ref_catastral', 'superficie_solar', 'superficie', 'estado_solar', 'num_muestras', 'texto_sulfatos',
          'imagen_ubicacion_1', 'imagen_ubicacion_2', 'imagen_geologia_1', 'imagen_geologia_2',
          'tipo_construccion', 'tipo_terreno', 'imagen_dpl1', 'imagen_dpl2', 'imagen_dpl3', 'imagen_muestras',
          'foto_portada', 'entorno', 'obra', 'incluir_losa', 'fecha_dpsh', 'construccion_a_realizar',
@@ -23,6 +24,7 @@ DESC = {
     'localidad': 'Municipio donde se ubica la parcela · Pasa solo a la ficha del Excel de ensayos (DPSH)',
     'direccion': 'Dirección completa · Pasa solo a la ficha del Excel de ensayos (DPSH)',
     'ref_catastral': 'Referencia catastral de la parcela', 'superficie': 'Superficie construida en m2',
+    'superficie_solar': 'Superficie del solar en m2',
     'estado_solar': 'Estado del solar en el momento de la visita', 'entorno': 'Entorno del solar',
     'obra': 'Tipo de obra · Pasa solo a la ficha del Excel de ensayos (DPSH)',
     'construccion_a_realizar': 'Construcción proyectada (ej.: una vivienda unifamiliar)',
@@ -40,6 +42,13 @@ IMAGENES = {
     'imagen_dpl3': 'imagenes/imagen_dpl3.jpg', 'imagen_muestras': 'imagenes/imagen_muestras.jpg',
     'foto_portada': 'imagenes/foto_portada.jpg',
 }
+
+
+CAMPOS_APP = ['cliente', 'dni_cliente', 'telefono_cliente', 'email_cliente', 'localidad', 'direccion', 'ref_catastral',
+              'superficie_solar', 'superficie', 'estado_solar', 'num_muestras', 'entorno', 'obra', 'construccion_a_realizar',
+              'num_plantas', 'sotano', 'antecedentes', 'tipo_construccion', 'tipo_terreno', 'incluir_losa']
+POR_DEFECTO = {'tipo_construccion': 'C-0', 'tipo_terreno': 'T-1', 'incluir_losa': 'No'}
+ALIAS = {'dni': 'dni_cliente', 'telefono': 'telefono_cliente', 'email': 'email_cliente'}
 
 
 def largo(iso):
@@ -79,11 +88,11 @@ def valores(e):
     """Campo -> valor que la app quiere en Datos_informe (solo lo que tiene dato)."""
     c = e.get('cli') or {}
     v = {k: c.get(k) for k in ORDEN if c.get(k) not in (None, '')}
-    v['fecha'] = largo(dt.date.today().isoformat())
+    v['fecha'] = largo(dt.datetime.now(ZoneInfo('Europe/Madrid')).date().isoformat())
     if e.get('fecha'):
         v['fecha_dpsh'] = largo(e['fecha'])
     v.setdefault('texto_sulfatos', SULFATOS)
-    for k in ('superficie', 'num_plantas', 'num_muestras'):
+    for k in ('superficie', 'superficie_solar', 'num_plantas', 'num_muestras'):
         if k in v:
             v[k] = _num(v[k])
     return v
@@ -108,16 +117,31 @@ def datos_informe(existente: bytes | None, e) -> bytes:
         for k in ('tipo_construccion', 'tipo_terreno', 'incluir_losa'):
             v.setdefault(k, {'tipo_construccion': 'C-0', 'tipo_terreno': 'T-1', 'incluir_losa': 'No'}[k])
     filas = {str(ws.cell(r, 1).value).strip().lower(): r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value}
+    copias = {}                                         # filas de tu plantilla que la app llama de otra forma (DNI…)
+    for alias, k in ALIAS.items():
+        if alias in filas:
+            if k not in filas:
+                filas[k] = filas[alias]
+            elif filas[k] != filas[alias]:
+                copias[k] = filas[alias]
+    # los campos que se rellenan en la app mandan: si allí están vacíos, se vacían también aquí
+    # (así no se cuelan datos de ejemplo de la plantilla)
+    for k in CAMPOS_APP:
+        v.setdefault(k, POR_DEFECTO.get(k))
     for k, val in v.items():
         if k in IMAGENES:
             continue
         r = filas.get(k)
+        if not r and val is None:
+            continue
         if not r:
             r = ws.max_row + 1
             ws.cell(r, 1, k)
             ws.cell(r, 3, DESC.get(k, ''))
             filas[k] = r
-        ws.cell(r, 2, val)
+        ws.cell(r, 2).value = val                       # (ws.cell(r, 2, None) no borraría la celda)
+        if k in copias:
+            ws.cell(copias[k], 2).value = val
     mg = ((e.get('cli') or {}).get('marco_geologico') or '').strip()
     if mg:
         h = wb['Marco geológico'] if 'Marco geológico' in wb.sheetnames else wb.create_sheet('Marco geológico')
