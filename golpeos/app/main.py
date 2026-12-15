@@ -280,7 +280,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.0.3'}
+    return {'ok': True, 'version': '1.1.0'}
 
 
 @app.post('/api/login')
@@ -321,12 +321,20 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
     if con.execute('SELECT 1 FROM expedientes WHERE id=? AND borrado=1', (eid,)).fetchone():
         raise HTTPException(410, 'Expediente borrado')
     if viejo is None:
-        if u['rol'] != 'admin':
-            raise HTTPException(403, 'Solo el administrador crea expedientes')
-        if not str(nuevo.get('nombre', '')).strip() or any(c in nuevo['nombre'] for c in '\\/:*?"<>|'):
+        nombre = str(nuevo.get('nombre', '')).strip()
+        if not nombre or any(c in nombre for c in '\\/:*?"<>|'):
             raise HTTPException(400, 'Nombre de expediente no válido para una carpeta')
-        doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv')}
+        for r in con.execute('SELECT doc FROM expedientes WHERE borrado=0').fetchall():
+            if json.loads(r['doc']).get('nombre', '').strip().lower() == nombre.lower():
+                raise HTTPException(409, 'Ya existe un expediente con ese nombre: ponle otro')
+        if u['rol'] == 'admin':
+            doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv', 'sucio')}
+        else:                                   # el trabajador crea el expediente y queda asignado a él
+            doc = {k: nuevo[k] for k in ('nombre', 'updated', *CAMPOS_TRABAJADOR) if k in nuevo}
+            doc['asignados'] = [u['id']]
         doc['id'] = eid
+        doc['nombre'] = nombre
+        doc['creado_por'] = u['id']
         encolar('carpeta', eid)
     else:
         if not puede(u, viejo):

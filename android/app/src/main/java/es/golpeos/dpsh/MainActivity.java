@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(Color.parseColor("#24343d"));
+        getWindow().setStatusBarColor(Color.parseColor("#2e2202"));
 
         prefs = getSharedPreferences("golpeos", MODE_PRIVATE);
         web = new WebView(this);

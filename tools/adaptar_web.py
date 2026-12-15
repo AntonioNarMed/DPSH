@@ -430,6 +430,173 @@ rep("$('expSel').addEventListener('change', () => { curId = $('expSel').value; e
     "$('expSel').addEventListener('change', () => { curId = $('expSel').value; ens = 1; tramo = inicio(); buf = ''; render(); if (esAdmin()) pintarAsig(); });")
 
 assert 'claude.use' not in s and '/_blob/' not in s, 'quedan restos de claude.ai'
+
+# ====================================================================== v2
+# Pantalla de inicio (nuevo expediente + lista), colores que entiende cualquier móvil,
+# aspecto tipo app de Claude con la marca GEOMAT, y trabajadores que pueden crear expedientes.
+
+# ---- colores: sin light-dark() (el WebView de muchos Android no lo entiende)
+s = re.sub(r':root\{color-scheme:light dark;[^}]*\}', """
+:root{color-scheme:light dark;
+  --bg:#faf9f5;--card:#ffffff;--ink:#1f1e1d;--mute:#6f6e69;--line:#e6e3d9;
+  --ochre:#2e2202;--ochre2:#f0ede4;--steel:#2e2202;--red:#c4372a;--gris:#8c9297;
+  --pri:#2e2202;--onpri:#ffffff;--campo:#ffffff;--sombra:0 1px 2px rgba(31,30,29,.06),0 2px 8px rgba(31,30,29,.04)}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#262624;--card:#30302e;--ink:#f3f1ea;--mute:#a6a49c;--line:#41413d;
+  --ochre:#d9c9a8;--ochre2:#3b3529;--steel:#efe6d2;--red:#ef6a5c;--gris:#9aa0a5;
+  --pri:#efe6d2;--onpri:#262624;--campo:#262624;--sombra:none}}
+""", s, count=1)
+s = s.replace('color:light-dark(#f6f1e7,#14181a)', 'color:var(--ink)')
+s = s.replace('background:light-dark(#f6f1e7,#e9e4d8);color:#1f2a30', 'background:var(--campo);color:var(--ink);border:1px solid var(--line)')
+assert 'light-dark(' not in s, 'queda light-dark'
+
+# ---- letra del sistema (como la app de Claude; funciona sin internet)
+s = re.sub(r'<link rel="stylesheet" href="https://fonts\.googleapis\.com[^>]*>\n', '', s)
+SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'
+s = s.replace('"Barlow Condensed",Barlow,sans-serif', SANS).replace('"Barlow Condensed",sans-serif', SANS)
+s = s.replace('Barlow,system-ui,sans-serif', SANS).replace('Barlow,sans-serif', SANS)
+s = s.replace('<meta name="theme-color" content="#24343d">', '<meta name="theme-color" content="#2e2202">\n<link rel="icon" href="img/icono.png">')
+
+# ---- cabecera del expediente: volver a la lista + nombre
+rep('.top{background:var(--steel);color:var(--ink);', '.top{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);')
+rep('.top .btn{background:var(--ochre);border-color:var(--ochre);color:#1f2a30}', """.top .btn,.pri{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--onpri)!important}
+.barra{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.volver{background:none;border:0;color:var(--ink);font:600 16px/1 system-ui,sans-serif;padding:10px 4px;min-height:44px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.volver::before{content:"\\2039";font-size:28px;line-height:16px;margin-top:-3px}
+.logochico{height:30px;width:auto;display:block}
+.top h1{margin-top:4px}
+.btn{box-shadow:var(--sombra)}
+body.en-inicio .top,body.en-inicio main{display:none}
+body:not(.en-inicio) .inicio{display:none}""")
+rep("""<header class="top">
+  <h1>Golpeos DPSH de campo</h1>
+  <div class="exp">
+    <select id="expSel" aria-label="Expediente"></select>
+    <input id="fecha" type="date" aria-label="Fecha del ensayo">
+    <button class="btn" id="nuevo" type="button">Nuevo expediente</button>
+  </div>
+  <div class="sync" id="sync">Guardado en este dispositivo</div>
+  <div class="who"><span id="quien"></span> <button class="lnk" id="salir" type="button">Cerrar sesión</button></div>
+</header>""", """<section class="inicio" id="inicio" aria-label="Expedientes">
+  <div class="ini-top">
+    <picture><source srcset="img/logo_oscuro.png" media="(prefers-color-scheme: dark)"><img class="logo" src="img/logo.png" alt="GEOMAT · Laboratorio de geotecnia y materiales"></picture>
+  </div>
+  <button class="btn pri grande" id="nuevo" type="button">＋ Nuevo expediente</button>
+  <div class="ini-cab"><h2>Expedientes</h2><input id="buscar" type="search" placeholder="Buscar…" aria-label="Buscar expediente" autocomplete="off"></div>
+  <div class="lista" id="lista"></div>
+  <p class="ini-sync" id="syncInicio"></p>
+  <div class="who"><span id="quien"></span> <button class="lnk" id="salir" type="button">Cerrar sesión</button></div>
+</section>
+
+<header class="top">
+  <div class="barra">
+    <button class="volver" id="volver" type="button">Expedientes</button>
+    <picture><source srcset="img/icono_oscuro.png" media="(prefers-color-scheme: dark)"><img class="logochico" src="img/icono.png" alt=""></picture>
+  </div>
+  <h1 id="titulo">Expediente</h1>
+  <div class="exp">
+    <select id="expSel" aria-label="Expediente" hidden></select>
+    <label class="flab">Fecha del ensayo <input id="fecha" type="date"></label>
+  </div>
+  <div class="sync" id="sync">Guardado en este dispositivo</div>
+</header>""")
+rep('main{display:grid;gap:16px;', """.inicio{max-width:760px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:16px}
+.ini-top{display:flex;justify-content:center;padding:8px 0 4px}
+.logo{width:min(320px,80vw);height:auto;display:block}
+.grande{min-height:60px;font-size:19px;border-radius:14px}
+.ini-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
+.ini-cab h2{margin:0;font:600 26px/1.1 ui-serif,Georgia,"Times New Roman",serif;letter-spacing:-.01em}
+.ini-cab input{min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font-size:16px;width:min(220px,50%)}
+.lista{display:grid;gap:10px}
+.item{display:grid;gap:4px;text-align:left;width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 16px;cursor:pointer;box-shadow:var(--sombra);font:inherit}
+.item:active{transform:scale(.995)}
+.item b{font-size:17px}
+.item .l2{font-size:14px;color:var(--mute)}
+.item .l3{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{font-size:13px;padding:3px 9px;border-radius:999px;background:var(--ochre2);color:var(--ink)}
+.chip.rech{background:transparent;border:1px solid var(--line)}
+.chip.pend{background:transparent;border:1px dashed var(--mute);color:var(--mute)}
+.vacio{color:var(--mute);text-align:center;padding:24px 8px;border:1px dashed var(--line);border-radius:14px}
+.ini-sync{margin:0;color:var(--mute);font-size:13px;text-align:center}
+.inicio .who{justify-content:center;color:var(--mute)}
+.flab{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+main{display:grid;gap:16px;""")
+
+# ---- administración: a la pantalla de inicio; la asignación, dentro del expediente
+i = s.index('<details class="adm solo-admin" id="adm">'); j = s.index('</details>', i) + len('</details>')
+adm = s[i:j]
+s = s[:i] + """<details class="adm solo-admin" id="asigBox">
+  <summary><b>Quién hace este expediente</b><span>Trabajadores</span></summary>
+  <div class="in"><p>Los trabajadores solo ven los expedientes marcados aquí (y los que crean ellos), y solo los golpeos y las fotos.</p><div id="asig"></div></div>
+</details>""" + s[j:]
+a0 = adm.index('    <div>\n      <h3>Quién hace este expediente</h3>'); a1 = adm.index('    <div>\n      <h3>OneDrive</h3>')
+adm = adm[:a0] + adm[a1:]
+rep('  <p class="ini-sync" id="syncInicio"></p>', adm + '\n  <p class="ini-sync" id="syncInicio"></p>')
+rep('@media(min-width:820px){.adm{grid-column:1/-1}}', '@media(min-width:820px){.adm{grid-column:1/-1}}\n.inicio .adm{margin-top:8px}')
+
+rep('.inicio .who{justify-content:center;color:var(--mute)}', '.inicio .who{justify-content:center;color:var(--mute)}\n.login .btn[type=submit]{background:var(--pri);border-color:var(--pri);color:var(--onpri);min-height:52px;font-size:17px}')
+# botones de color de acento: texto que se lea sobre el marrón (y sobre el crema en modo oscuro)
+s = s.replace('background:var(--ochre);border-color:var(--ochre);color:#1f2a30;font-size:24px', 'background:var(--pri);border-color:var(--pri);color:var(--onpri);font-size:clamp(16px,4.6vw,22px)')
+s = s.replace('background:var(--ochre);border-color:var(--ochre);color:#1f2a30', 'background:var(--pri);border-color:var(--pri);color:var(--onpri)')
+assert 'color:#1f2a30' not in s
+s = s.replace('.bar .f{position:absolute;inset:0 auto 0 0;background:var(--ochre);', '.bar .f{position:absolute;inset:0 auto 0 0;background:var(--gris);')
+# ---- inicio de sesión con el logo
+rep('    <h2>Golpeos DPSH</h2>', """    <picture><source srcset="img/logo_oscuro.png" media="(prefers-color-scheme: dark)"><img class="logo" src="img/logo.png" alt="GEOMAT" style="width:100%;max-width:300px;margin:0 auto 4px"></picture>
+    <h2>Golpeos DPSH</h2>""")
+
+# ---- lógica de pantallas
+rep("const esAdmin = () => !!yo && yo.rol === 'admin';", r"""const esAdmin = () => !!yo && yo.rol === 'admin';
+let vista = 'inicio';
+const fechaCorta = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${+m[3]}/${+m[2]}/${m[1]}` : ''; };
+function pintarLista() {
+  const q = ($('buscar').value || '').trim().toLowerCase();
+  const xs = Object.values(store).filter(x => !x.ejemplo)
+    .filter(x => !q || [x.nombre, x.cli && x.cli.localidad, x.cli && x.cli.cliente].some(t => (t || '').toLowerCase().includes(q)))
+    .sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  $('lista').innerHTML = xs.length ? xs.map(x => {
+    const ds = [1, 2, 3].map(i => (x.dpsh && x.dpsh[i]) || []).map((a, i) => a.length ? `<span class="chip${a[a.length - 1] >= (x.rechazo || 100) ? ' rech' : ''}">DPSH ${i + 1} · ${(a.length * 0.2).toFixed(1).replace('.', ',')} m</span>` : '').join('');
+    const nf = Object.keys(x.fotos || {}).length;
+    const l2 = [fechaCorta(x.fecha), x.cli && x.cli.localidad, x.cli && x.cli.cliente].filter(Boolean).map(esc).join(' · ');
+    return `<button class="item" type="button" data-abrir="${esc(x.id)}"><b>${esc(x.nombre)}</b>${l2 ? `<span class="l2">${l2}</span>` : ''}<span class="l3">${ds || '<span class="chip pend">Sin golpeos</span>'}${nf ? `<span class="chip">${nf} foto${nf > 1 ? 's' : ''}</span>` : ''}${x.sucio ? '<span class="chip pend">Pendiente de enviar</span>' : ''}</span></button>`;
+  }).join('') : `<div class="vacio">${q ? 'Ningún expediente coincide con la búsqueda.' : 'Todavía no hay expedientes. Pulsa «Nuevo expediente» para empezar.'}</div>`;
+}
+function irInicio() {
+  vista = 'inicio'; document.body.classList.add('en-inicio'); pintarLista(); window.scrollTo(0, 0);
+}
+function abrirExp(id) {
+  if (!store[id]) return;
+  curId = id; ens = 1; tramo = inicio(); buf = ''; vista = 'exp';
+  document.body.classList.remove('en-inicio'); render(); window.scrollTo(0, 0);
+  try { history.pushState({ v: 'exp' }, ''); } catch (e) {}
+  if (esAdmin() && token) api('GET', '/api/usuarios').then(us => { asigUsuarios = us; pintarAsig(); }).catch(() => {});
+}""")
+rep("  $('expSel').innerHTML = Object.values(store).sort((a, b) => b.updated - a.updated)",
+    """  $('titulo').textContent = e.nombre;
+  if (vista === 'inicio') pintarLista();
+  $('expSel').innerHTML = Object.values(store).sort((a, b) => b.updated - a.updated)""")
+rep("  curId = nuevoExp(n); ens = 1; tramo = 0; buf = ''; guardar(); render(); if (esAdmin()) pintarAsig();",
+    "  curId = nuevoExp(n); ens = 1; tramo = 0; buf = ''; guardar(); abrirExp(curId);")
+rep("""  curId = Object.values(store).sort((a, b) => b.updated - a.updated)[0].id; ens = 1; tramo = 0;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (err) {}
+  render();""", """  curId = Object.values(store).sort((a, b) => b.updated - a.updated)[0].id; ens = 1; tramo = 0;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (err) {}
+  irInicio();""")
+# los trabajadores también crean expedientes (y los envían al servidor)
+rep("      if (!esAdmin() && !e.srv) continue;\n", "")
+rep("        if (err.st === 410 || err.st === 404) { delete store[e.id]; continue; }",
+    "        if (err.st === 410 || err.st === 404) { delete store[e.id]; continue; }\n        if (err.st === 409 && !e.srv) { delete store[e.id]; if (curId === e.id) { curId = Object.keys(store)[0] || nuevoExp('Ejemplo · parcela de prueba'); irInicio(); } dialogo('No se ha creado «' + e.nombre + '»: ' + err.message + '.', '', false); continue; }")
+rep("  $('cli').hidden = !esAdmin(); $('nuevo').hidden = !esAdmin(); $('borrar').hidden = !esAdmin();",
+    "  $('cli').hidden = !esAdmin(); $('borrar').hidden = !esAdmin();")
+rep("$('adm').addEventListener('toggle', () => { if ($('adm').open) cargarAdmin(); });", r"""$('adm').addEventListener('toggle', () => { if ($('adm').open) cargarAdmin(); });
+$('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-abrir]'); if (b) abrirExp(b.dataset.abrir); });
+$('buscar').addEventListener('input', pintarLista);
+$('volver').addEventListener('click', () => { if (history.state && history.state.v === 'exp') history.back(); else irInicio(); });
+window.addEventListener('popstate', () => { if (vista === 'exp') irInicio(); });
+new MutationObserver(() => { $('syncInicio').textContent = $('sync').textContent; }).observe($('sync'), { childList: true, characterData: true, subtree: true });""")
+rep("if (token && API && !CONFIG_APK) { aplicarRol(); sincronizar().then(pendientes); } else pedirLogin('');",
+    "irInicio();\nif (token && API && !CONFIG_APK) { aplicarRol(); sincronizar().then(pendientes); } else pedirLogin('');")
+rep("    aplicarRol(); await sincronizar(); await pendientes();", "    aplicarRol(); irInicio(); await sincronizar(); await pendientes(); pintarLista();")
+
 s = s.replace('<style>\n', '<style>\n[hidden]{display:none!important}\n', 1)
 open(dst, 'w', encoding='utf-8').write(s)
 print('ok', len(s))
