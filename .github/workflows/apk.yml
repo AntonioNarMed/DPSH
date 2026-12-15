@@ -54,7 +54,10 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Renombrar
-        run: cp android/app/build/outputs/apk/release/app-release.apk GolpeosDPSH-1.0.${{ github.run_number }}.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk GolpeosDPSH-1.0.${{ github.run_number }}.apk
+          # nombre fijo para el enlace y el QR de «última versión»
+          cp android/app/build/outputs/apk/release/app-release.apk GolpeosDPSH.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -66,4 +69,7 @@ jobs:
         with:
           tag_name: apk-${{ github.run_number }}
           name: Golpeos DPSH 1.0.${{ github.run_number }}
-          files: GolpeosDPSH-*.apk
+          make_latest: true
+          files: |
+            GolpeosDPSH-*.apk
+            GolpeosDPSH.apk
