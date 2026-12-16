@@ -36,6 +36,7 @@
     <div class="fila">
       <div style="flex:1" id="revision"></div>
       <button id="btnRevisar">Revisar ahora</button>
+      <button class="sec" id="btnReleer" title="Repasa lo publicado en los últimos 45 días y apunta las que siguen abiertas">Buscar las abiertas de antes</button>
       <a class="btn sec" id="btnExcel" href="api/excel" style="display:none;background:transparent;color:var(--az);border:1px solid var(--az)">Descargar Excel</a>
     </div>
   </div>
@@ -98,7 +99,7 @@ async function pintar() {
         : `<span class="ok">${ult.anadidas} nueva(s)</span>, ${ult.actualizadas} actualizada(s), ${ult.leidas} anuncios leídos`)
     : 'Todavía no se ha hecho ninguna revisión.';
   if (e.pendientes) $('revision').innerHTML += `<br><span class="mal">${e.pendientes} pendiente(s) de pasar al Excel</span>`;
-  $('btnRevisar').disabled = e.trabajando;
+  $('btnRevisar').disabled = $('btnReleer').disabled = e.trabajando;
   $('btnExcel').style.display = e.hay_copia ? '' : 'none';
 
   const conectado = e.onedrive === 'conectado';
@@ -123,6 +124,11 @@ async function pintar() {
 
 $('btnRevisar').onclick = async () => {
   try { await api('api/revisar', 'POST'); } catch (err) { alert(err.message); }
+  pintar();
+};
+$('btnReleer').onclick = async () => {
+  if (!confirm('Se repasarán los anuncios de los últimos 45 días. Puede tardar bastante (es mucho volumen). ¿Seguir?')) return;
+  try { await api('api/releer?dias=45', 'POST'); } catch (err) { alert(err.message); }
   pintar();
 };
 $('btnConectar').onclick = async () => {

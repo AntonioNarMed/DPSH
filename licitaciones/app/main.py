@@ -214,7 +214,7 @@ async def guardar_excel():
     return nuevas, act
 
 
-async def revisar(origen='programada'):
+async def revisar(origen='programada', maxp=None):
     async with LOCK:
         ESTADO.update(trabajando=True, paso='Empezando')
         inicio = ahora()
@@ -228,7 +228,7 @@ async def revisar(origen='programada'):
                                          headers={'User-Agent': 'Licitaciones-HA/1.0'}) as h:
                 entradas = []
                 for url in OPT['feeds']:
-                    e, p = await leer_feed(h, url, desde, int(OPT['max_paginas']))
+                    e, p = await leer_feed(h, url, desde, maxp or int(OPT['max_paginas']))
                     entradas += e
                     res['paginas'] += p
                 res['leidas'] = len(entradas)
@@ -350,6 +350,18 @@ async def revisar_ya():
     if LOCK.locked():
         raise HTTPException(409, 'Ya hay una revisión en marcha')
     asyncio.create_task(revisar('a mano'))
+    return {'ok': True}
+
+
+@app.post('/api/releer')
+async def releer(dias: int = 45):
+    """Vuelve a repasar lo publicado en los últimos `dias` (p. ej. al empezar o tras cambiar zonas o palabras).
+    Solo pasan al Excel las que sigan abiertas."""
+    if LOCK.locked():
+        raise HTTPException(409, 'Ya hay una revisión en marcha')
+    dias = max(1, min(int(dias), 90))
+    kv_set('leido_hasta', (ahora() - timedelta(days=dias)).isoformat())
+    asyncio.create_task(revisar(f'repaso de {dias} días', maxp=2000))
     return {'ok': True}
 
 

@@ -10,7 +10,7 @@ Es independiente de Golpeos DPSH: tiene su propia conexión a OneDrive y no comp
 
 1. Instala el complemento, activa **Iniciar al arrancar** y **Mostrar en la barra lateral**, e inícialo.
 2. Abre **Licitaciones** en la barra lateral de Home Assistant → **Conectar OneDrive** → abre el enlace, pon el código y entra con tu cuenta de Microsoft.
-3. Pulsa **Revisar ahora** para la primera revisión (mira los últimos 3 días). Desde entonces va solo cada día.
+3. Pulsa **Buscar las abiertas de antes**: repasa los últimos 45 días y apunta las que siguen en plazo (tarda un rato). Desde entonces va solo cada día. Úsalo también si cambias zonas o palabras clave.
 
 ## El Excel
 
