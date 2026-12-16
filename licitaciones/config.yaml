@@ -1,5 +1,5 @@
 name: Licitaciones
-version: "1.0.2"
+version: "1.0.3"
 slug: licitaciones
 description: Revisa cada día las licitaciones públicas de control de calidad en obras y las apunta en un Excel de OneDrive.
 url: https://github.com/AntonioNarMed/DPSH
@@ -20,7 +20,7 @@ options:
   onedrive_client_id: 776cc378-7b98-41b0-9023-2130578116bf
   nuts: [ES42]
   codigos_postales: ["02", "13", "16", "19", "45"]
-  cpv: ["719", "716", "7135610", "713515", "71332"]
+  cpv: ["719", "716000", "7163", "7135610", "713515", "71332"]
   palabras_clave:
     - control de calidad
     - control calidad

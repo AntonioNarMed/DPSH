@@ -35,7 +35,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(mess
 DEF = {
     'hora_revision': '20:00', 'archivo_excel': 'Licitaciones/Licitaciones_control_calidad.xlsx',
     'onedrive_client_id': '', 'nuts': ['ES42'], 'codigos_postales': ['02', '13', '16', '19', '45'],
-    'cpv': ['719', '716', '7135610', '713515', '71332'], 'palabras_clave': ['control de calidad'],
+    'cpv': ['719', '716000', '7163', '7135610', '713515', '71332'], 'palabras_clave': ['control de calidad'],
     'estados': ['PUB', 'PRE'], 'dias_primera_vez': 3, 'notificar_home_assistant': True,
     'anthropic_api_key': '', 'claude_modelo': 'claude-haiku-5-5', 'feeds': list(feed.FEEDS.values()),
     'max_paginas': 200,
@@ -180,8 +180,20 @@ async def notificar(titulo, texto):
         log.warning('No se ha podido avisar a Home Assistant: %s', ex)
 
 
+def reclasificar():
+    """Las que aún no están en el Excel se vuelven a filtrar, por si ha cambiado la configuración."""
+    for r in con.execute("SELECT id, doc FROM lic WHERE clase='si' AND en_excel=0").fetchall():
+        d = json.loads(r['doc'])
+        if d.get('motivo') == 'Revisada por Claude':
+            continue
+        clase, motivo = filtro.clasificar(d, OPT['cpv'], OPT['palabras_clave'])
+        if clase != 'si' or not filtro.en_zona(d, OPT['nuts'], OPT['codigos_postales']):
+            con.execute("UPDATE lic SET clase='no' WHERE id=?", (r['id'],))
+
+
 async def guardar_excel():
     """Pasa a OneDrive lo pendiente. Devuelve (añadidas, actualizadas)."""
+    reclasificar()
     filas = [json.loads(r['doc']) for r in con.execute("SELECT doc FROM lic WHERE clase='si' AND cambiada=1")]
     if not filas:
         return 0, 0
