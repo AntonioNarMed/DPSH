@@ -60,14 +60,15 @@ def abierta(estado_txt, fin_plazo, ahora: str) -> bool:
     return not fin or fin[:16] > ahora[:16]
 
 
-def _quitar_cerradas(ws, cab, ahora):
+def _quitar_cerradas(ws, cab, ahora, quitar=frozenset()):
     """Borra las filas cerradas y sube las demás (a mano: openpyxl no mueve los enlaces al borrar filas)."""
     cols = range(1, ws.max_column + 1)
     quedan, quitadas = [], 0
     for r in range(2, ws.max_row + 1):
         if all(ws.cell(r, c).value in (None, '') for c in cols):
             continue
-        if abierta(ws.cell(r, cab['Estado']).value, ws.cell(r, cab['Fin de plazo']).value, ahora):
+        if str(ws.cell(r, cab['ID']).value) not in quitar and \
+                abierta(ws.cell(r, cab['Estado']).value, ws.cell(r, cab['Fin de plazo']).value, ahora):
             quedan.append([(ws.cell(r, c).value, ws.cell(r, c).hyperlink.target if ws.cell(r, c).hyperlink else None,
                             copy(ws.cell(r, c)._style)) for c in cols])
         else:
@@ -88,7 +89,7 @@ def _quitar_cerradas(ws, cab, ahora):
     return quitadas
 
 
-def combinar(contenido: bytes | None, filas: list[dict], ahora: str = '') -> tuple[bytes, int, int]:
+def combinar(contenido: bytes | None, filas: list[dict], ahora: str = '', quitar=frozenset()) -> tuple[bytes, int, int]:
     """Devuelve (excel, añadidas, actualizadas). `ahora` es 'AAAA-MM-DD HH:MM' en hora local."""
     ahora = ahora or datetime.now().strftime('%Y-%m-%d %H:%M')
     wb = load_workbook(io.BytesIO(contenido)) if contenido else _nuevo()
@@ -136,7 +137,7 @@ def combinar(contenido: bytes | None, filas: list[dict], ahora: str = '') -> tup
         existentes[d['id']] = r
         nuevas += 1
     # fuera las que ya no se pueden presentar (plazo acabado, adjudicadas, anuladas…)
-    _quitar_cerradas(ws, cab, ahora)
+    _quitar_cerradas(ws, cab, ahora, quitar)
     ws.auto_filter.ref = f'A1:{get_column_letter(ws.max_column)}{max(ws.max_row, 2)}'
     sal = io.BytesIO()
     wb.save(sal)

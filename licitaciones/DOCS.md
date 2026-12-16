@@ -24,10 +24,12 @@ ciérralo antes de las 20:00 o simplemente quédate con la versión más recient
 
 ## Qué entra
 
-- **Zona:** lugar de ejecución en Castilla-La Mancha (NUTS `ES42`) o, si no viene, organismo con código postal de
-  Albacete, Ciudad Real, Cuenca, Guadalajara o Toledo.
+- **Zona:** manda el lugar de ejecución (NUTS de la configuración). Solo si la licitación no lo indica se mira el código
+  postal del organismo (muchos organismos estatales tienen sede en Madrid y contratan en toda España).
 - **Estado:** en plazo (sin haber pasado la hora límite) o anuncio previo.
 - **Tema:** CPV de laboratorio, ensayos, control técnico o geotecnia, o alguna de las palabras clave en un contrato de obras. Se mira también cada lote: si solo encaja un lote (p. ej. «Lote 4: Control calidad de obra»), sale en la columna **Lote** con el importe de ese lote.
+- **Se descartan** inspecciones de ascensores, ITV, análisis de agua, mantenimiento, commissioning…, la obra en sí y
+  los contratos de proyecto o dirección facultativa (salvo que el control de calidad sea un lote aparte).
 - **Dudosas:** las que tienen la palabra pero no está claro que sean de obras salen en el panel y no se apuntan. Si
   rellenas `anthropic_api_key`, Claude las revisa y apunta las que sí encajan (cuesta céntimos al día).
 

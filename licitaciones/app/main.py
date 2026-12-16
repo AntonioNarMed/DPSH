@@ -188,29 +188,42 @@ async def notificar(titulo, texto):
 
 
 def reclasificar():
-    """Las que aún no están en el Excel se vuelven a filtrar, por si ha cambiado la configuración."""
-    for r in con.execute("SELECT id, doc FROM lic WHERE clase='si' AND en_excel=0").fetchall():
+    """Vuelve a filtrar todo lo guardado con el filtro y la configuración actuales.
+    Devuelve los ID que estaban en el Excel y ya no encajan (hay que quitarlos)."""
+    quitar = set()
+    for r in con.execute("SELECT id, doc, clase, en_excel FROM lic WHERE clase IN ('si','duda')").fetchall():
         d = json.loads(r['doc'])
         if d.get('motivo') == 'Revisada por Claude':
             continue
         clase, motivo = filtro.clasificar(d, OPT['cpv'], OPT['palabras_clave'])
-        if clase != 'si' or not filtro.en_zona(d, OPT['nuts'], OPT['codigos_postales']):
-            con.execute("UPDATE lic SET clase='no' WHERE id=?", (r['id'],))
+        if not filtro.en_zona(d, OPT['nuts'], OPT['codigos_postales']):
+            clase = 'no'
+        if clase == r['clase'] and motivo == d.get('motivo'):
+            continue
+        d['motivo'] = motivo
+        if r['clase'] == 'si' and clase != 'si' and r['en_excel']:
+            quitar.add(r['id'])
+        con.execute('UPDATE lic SET clase=?, doc=?, en_excel=?, cambiada=1 WHERE id=?',
+                    (clase, json.dumps(d, ensure_ascii=False), 0 if clase == 'si' and r['clase'] != 'si' else r['en_excel'], r['id']))
+    return quitar
 
 
 async def guardar_excel():
     """Pasa a OneDrive lo pendiente. Devuelve (añadidas, actualizadas)."""
-    reclasificar()
+    quitar = reclasificar() | set(json.loads(kv_get('quitar') or '[]'))
+    kv_set('quitar', json.dumps(sorted(quitar)))       # por si falla la subida, se quitan la próxima vez
     filas = [json.loads(r['doc']) for r in con.execute("SELECT doc FROM lic WHERE clase='si' AND cambiada=1")]
-    if not filas:
+    if not filas and not quitar:
         return 0, 0
     filas = [fila(d) for d in filas]
     ESTADO['paso'] = 'Guardando el Excel en OneDrive'
     actual = await od.bajar(OPT['archivo_excel'])
-    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas, ahora().strftime('%Y-%m-%d %H:%M'))
+    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas, ahora().strftime('%Y-%m-%d %H:%M'), quitar)
     await od.subir(OPT['archivo_excel'], datos)
     (DATA / 'ultimo.xlsx').write_bytes(datos)
     con.execute("UPDATE lic SET en_excel=1, cambiada=0 WHERE clase='si'")
+    con.execute("UPDATE lic SET cambiada=0 WHERE clase<>'si'")
+    kv_set('quitar', '[]')
     return nuevas, act
 
 
