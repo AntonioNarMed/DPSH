@@ -1,10 +1,13 @@
-"""El Excel de licitaciones: añade las nuevas y actualiza estado y plazo de las que ya están.
+"""El Excel de licitaciones: solo las que se pueden presentar (en plazo o con anuncio previo).
+
+Añade las nuevas, actualiza estado y plazo de las que ya están y quita las cerradas.
 
 Las columnas se buscan por su título, así que se pueden mover o añadir columnas propias;
 lo que escribas en «Notas» (o en columnas nuevas) no se toca nunca.
 """
 import io
-from datetime import date, datetime
+from copy import copy
+from datetime import datetime
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -45,8 +48,48 @@ def _nuevo():
     return wb
 
 
-def combinar(contenido: bytes | None, filas: list[dict]) -> tuple[bytes, int, int]:
-    """Devuelve (excel, añadidas, actualizadas)."""
+ABIERTAS = ('En plazo', 'Anuncio previo')
+
+
+def abierta(estado_txt, fin_plazo, ahora: str) -> bool:
+    """Se puede presentar: en plazo (y sin pasar la hora límite) o con el plazo a punto de abrir."""
+    if estado_txt not in ABIERTAS:
+        return False
+    fin = str(fin_plazo or '')
+    return not fin or fin[:16] > ahora[:16]
+
+
+def _quitar_cerradas(ws, cab, ahora):
+    """Borra las filas cerradas y sube las demás (a mano: openpyxl no mueve los enlaces al borrar filas)."""
+    cols = range(1, ws.max_column + 1)
+    quedan, quitadas = [], 0
+    for r in range(2, ws.max_row + 1):
+        if all(ws.cell(r, c).value in (None, '') for c in cols):
+            continue
+        if abierta(ws.cell(r, cab['Estado']).value, ws.cell(r, cab['Fin de plazo']).value, ahora):
+            quedan.append([(ws.cell(r, c).value, ws.cell(r, c).hyperlink.target if ws.cell(r, c).hyperlink else None,
+                            copy(ws.cell(r, c)._style)) for c in cols])
+        else:
+            quitadas += 1
+    if not quitadas:
+        return 0
+    for r in range(2, ws.max_row + 1):
+        for c in cols:
+            ws.cell(r, c).value, ws.cell(r, c).hyperlink = None, None
+    for i, celdas in enumerate(quedan, 2):
+        for c, (v, enlace, estilo) in zip(cols, celdas):
+            cel = ws.cell(i, c, v)
+            cel._style = estilo
+            if enlace:
+                cel.hyperlink = enlace
+    if ws.max_row > len(quedan) + 1:
+        ws.delete_rows(len(quedan) + 2, ws.max_row - len(quedan) - 1)
+    return quitadas
+
+
+def combinar(contenido: bytes | None, filas: list[dict], ahora: str = '') -> tuple[bytes, int, int]:
+    """Devuelve (excel, añadidas, actualizadas). `ahora` es 'AAAA-MM-DD HH:MM' en hora local."""
+    ahora = ahora or datetime.now().strftime('%Y-%m-%d %H:%M')
     wb = load_workbook(io.BytesIO(contenido)) if contenido else _nuevo()
     ws = wb[HOJA] if HOJA in wb.sheetnames else wb.worksheets[0]
     cab = {str(c.value).strip(): c.column for c in ws[1] if c.value}
@@ -72,6 +115,8 @@ def combinar(contenido: bytes | None, filas: list[dict]) -> tuple[bytes, int, in
                         cambio = True
             actualizadas += cambio
             continue
+        if not abierta(d.get('estado_txt'), d.get('fin_plazo'), ahora):
+            continue                           # ya cerrada: no se apunta
         r = ws.max_row + 1
         while r > 2 and all(ws.cell(r - 1, c).value in (None, '') for c in cab.values()):
             r -= 1                             # aprovecha filas vacías del final
@@ -89,12 +134,8 @@ def combinar(contenido: bytes | None, filas: list[dict]) -> tuple[bytes, int, in
                 c.font = Font(color='0563C1', underline='single')
         existentes[d['id']] = r
         nuevas += 1
-    # plazo vencido: se marca en la columna Estado
-    hoy = date.today().isoformat()
-    for r in range(2, ws.max_row + 1):
-        est, fin = ws.cell(r, cab['Estado']), str(ws.cell(r, cab['Fin de plazo']).value or '')
-        if est.value == 'En plazo' and fin and fin[:10] < hoy:
-            est.value = 'Plazo vencido'
+    # fuera las que ya no se pueden presentar (plazo acabado, adjudicadas, anuladas…)
+    _quitar_cerradas(ws, cab, ahora)
     ws.auto_filter.ref = f'A1:{get_column_letter(ws.max_column)}{max(ws.max_row, 2)}'
     sal = io.BytesIO()
     wb.save(sal)

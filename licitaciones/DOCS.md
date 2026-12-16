@@ -14,9 +14,10 @@ Es independiente de Golpeos DPSH: tiene su propia conexión a OneDrive y no comp
 
 ## El Excel
 
-`OneDrive\Licitaciones\Licitaciones_control_calidad.xlsx`. Cada revisión añade las nuevas al final y actualiza el
-estado y el plazo de las que ya están (En plazo, Plazo vencido, Adjudicada…). La columna **Notas** es tuya: no se toca
-nunca, y puedes añadir columnas propias. No borres la columna **ID**, que es la que evita duplicados.
+`OneDrive\Licitaciones\Licitaciones_control_calidad.xlsx`. Solo salen las que **se pueden presentar**: en plazo o
+con anuncio previo (el plazo está a punto de abrir). Cada revisión añade las nuevas, actualiza el plazo de las que ya
+están y **quita las cerradas** (plazo acabado, adjudicadas, anuladas…), con sus notas. La columna **Notas** es tuya y
+puedes añadir columnas propias. No borres la columna **ID**, que es la que evita duplicados.
 
 Si tienes el Excel abierto en el ordenador justo cuando se actualiza, OneDrive puede crear una copia en conflicto;
 ciérralo antes de las 20:00 o simplemente quédate con la versión más reciente.
@@ -25,7 +26,7 @@ ciérralo antes de las 20:00 o simplemente quédate con la versión más recient
 
 - **Zona:** lugar de ejecución en Castilla-La Mancha (NUTS `ES42`) o, si no viene, organismo con código postal de
   Albacete, Ciudad Real, Cuenca, Guadalajara o Toledo.
-- **Estado:** en plazo o anuncio previo.
+- **Estado:** en plazo (sin haber pasado la hora límite) o anuncio previo.
 - **Tema:** CPV de laboratorio, ensayos, control técnico o geotecnia, o alguna de las palabras clave en un contrato de obras.
 - **Dudosas:** las que tienen la palabra pero no está claro que sean de obras salen en el panel y no se apuntan. Si
   rellenas `anthropic_api_key`, Claude las revisa y apunta las que sí encajan (cuesta céntimos al día).

@@ -147,7 +147,7 @@ def fila(d: dict) -> dict:
     d = dict(d)
     est = d.get('estado', '')
     d['estado_txt'] = feed.ESTADOS.get(est, est)
-    if est == 'PUB' and d.get('fin_plazo') and d['fin_plazo'][:10] < ahora().date().isoformat():
+    if est == 'PUB' and d.get('fin_plazo') and d['fin_plazo'][:16] <= ahora().strftime('%Y-%m-%d %H:%M'):
         d['estado_txt'] = 'Plazo vencido'
     d['cpv_txt'] = ', '.join(d.get('cpv', []))
     return d
@@ -173,7 +173,7 @@ async def guardar_excel():
     filas = [fila(d) for d in filas]
     ESTADO['paso'] = 'Guardando el Excel en OneDrive'
     actual = await od.bajar(OPT['archivo_excel'])
-    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas)
+    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas, ahora().strftime('%Y-%m-%d %H:%M'))
     await od.subir(OPT['archivo_excel'], datos)
     (DATA / 'ultimo.xlsx').write_bytes(datos)
     con.execute("UPDATE lic SET en_excel=1, cambiada=0 WHERE clase='si'")
