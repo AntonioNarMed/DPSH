@@ -22,6 +22,13 @@ puedes añadir columnas propias. No borres la columna **ID**, que es la que evit
 Si tienes el Excel abierto en el ordenador justo cuando se actualiza, OneDrive puede crear una copia en conflicto;
 ciérralo antes de las 20:00 o simplemente quédate con la versión más reciente.
 
+## Hoja «Obras adjudicadas»
+
+Obras (contratos de tipo obras) de tus zonas que se adjudican: obra, organismo, constructora adjudicataria, CIF,
+importe y fecha. Son posibles clientes: en muchas obras el control de calidad lo contrata la constructora.
+La columna **Control de calidad** dice si el anuncio lo menciona (p. ej. en los criterios de adjudicación) o si no
+consta. Las filas no se quitan; se actualizan al formalizarse el contrato.
+
 ## Qué entra
 
 - **Zona:** manda el lugar de ejecución (NUTS de la configuración). Solo si la licitación no lo indica se mira el código

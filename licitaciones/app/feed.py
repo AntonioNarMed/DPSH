@@ -121,6 +121,22 @@ def entrada(e) -> dict:
         fin = _txt(tp, 'TenderSubmissionDeadlinePeriod', 'EndDate')
         hora = _txt(tp, 'TenderSubmissionDeadlinePeriod', 'EndTime')
         d['fin_plazo'] = (fin[:10] + (' ' + hora[:5] if hora else '')) if fin else ''
+    # criterios de adjudicación (a veces dicen «incremento del control de calidad», «ensayos adicionales»…)
+    d['criterios'] = [t for t in (_txt(c, 'Description') for c in _todos(cfs, 'AwardingCriteria')) if t]
+    # adjudicaciones: una por contrato o por lote
+    d['adjudicaciones'] = []
+    for tr in (c for c in cfs if _ln(c.tag) == 'TenderResult'):
+        wp = _hijo(tr, 'WinningParty')
+        nombre = _txt(wp, 'PartyName', 'Name') if wp is not None else ''
+        if not nombre:
+            continue
+        atp = _hijo(tr, 'AwardedTenderedProject')
+        d['adjudicaciones'].append({
+            'resultado': _txt(tr, 'ResultCode'), 'fecha': _txt(tr, 'AwardDate')[:10],
+            'adjudicataria': nombre, 'cif': _txt(wp, 'PartyIdentification', 'ID'),
+            'lote': _txt(atp, 'ProcurementProjectLotID') if atp is not None else '',
+            'importe': _num(_txt(atp, 'LegalMonetaryTotal', 'TaxExclusiveAmount')) if atp is not None else None,
+        })
     return d
 
 

@@ -1,5 +1,5 @@
 name: Licitaciones
-version: "1.0.7"
+version: "1.1.0"
 slug: licitaciones
 description: Revisa cada día las licitaciones públicas de control de calidad en obras y las apunta en un Excel de OneDrive.
 url: https://github.com/AntonioNarMed/DPSH

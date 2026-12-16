@@ -62,6 +62,7 @@ con.row_factory = sqlite3.Row
 con.executescript('''
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS obras(id TEXT PRIMARY KEY, doc TEXT, en_excel INTEGER DEFAULT 0, cambiada INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS lic(id TEXT PRIMARY KEY, doc TEXT, clase TEXT, en_excel INTEGER DEFAULT 0, cambiada INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS revisiones(id INTEGER PRIMARY KEY, inicio TEXT, fin TEXT, resumen TEXT);
 ''')
@@ -175,6 +176,40 @@ def fila(d: dict) -> dict:
     return d
 
 
+CALIDAD = ('control de calidad', 'control calidad', 'ensayo', 'laboratorio', 'plan de calidad', 'calidad de los materiales',
+           'calidad de materiales', 'pruebas de carga', 'prueba de carga')
+
+
+def obra(d: dict, viejo: dict | None = None) -> dict | None:
+    """Si es una obra adjudicada de la zona, la fila para la hoja «Obras adjudicadas»."""
+    if d.get('tipo') != 'Obras' or not d.get('adjudicaciones') or d.get('estado') not in ('ADJ', 'RES'):
+        return None
+    if not filtro.en_zona(d, OPT['nuts'], OPT['codigos_postales']):
+        return None
+    adj = d['adjudicaciones']
+    varios = len({a['adjudicataria'] for a in adj}) > 1 or any(a['lote'] for a in adj[1:])
+    nombres = [((f'Lote {a["lote"]}: ' if varios and a['lote'] else '') + a['adjudicataria']) for a in adj]
+    textos = d.get('criterios', []) + [d.get('objeto') or ''] + [x['nombre'] for x in d.get('lotes', [])]
+    mencion = next((t for t in textos if any(c in filtro.normal(t) for c in CALIDAD)), '')
+    if mencion:
+        cc = f'Lo menciona el anuncio: «{mencion[:150]}»'
+    else:
+        cc = 'No consta en el anuncio (lo normal es que lo contrate la constructora)'
+    importes = [a['importe'] for a in adj if a['importe'] is not None]
+    return {
+        'id': d['id'], 'detectada': (viejo or {}).get('detectada') or ahora().date().isoformat(),
+        'fecha_adjudicacion': max((a['fecha'] for a in adj if a['fecha']), default=''),
+        'objeto': d.get('objeto') or d.get('titulo'), 'lugar': d.get('lugar'), 'organismo': d.get('organismo'),
+        'adjudicataria': '\n'.join(dict.fromkeys(nombres)),
+        'cif': ', '.join(dict.fromkeys(a['cif'] for a in adj if a['cif'])),
+        'importe_adjudicacion': sum(importes) if importes else None, 'importe_sin_iva': d.get('importe_sin_iva'),
+        'control_calidad': cc, 'mencion': bool(mencion),
+        'estado_txt': {'ADJ': 'Adjudicada', 'RES': 'Formalizada'}.get(d.get('estado'), d.get('estado')),
+        'expediente': d.get('expediente'), 'enlace': d.get('enlace'), 'nuts': d.get('nuts', []),
+        'cp_organismo': d.get('cp_organismo'),
+    }
+
+
 async def notificar(titulo, texto):
     if not (EN_HA and OPT['notificar_home_assistant']):
         return
@@ -212,17 +247,26 @@ async def guardar_excel():
     """Pasa a OneDrive lo pendiente. Devuelve (añadidas, actualizadas)."""
     quitar = reclasificar() | set(json.loads(kv_get('quitar') or '[]'))
     kv_set('quitar', json.dumps(sorted(quitar)))       # por si falla la subida, se quitan la próxima vez
+    # obras que ya no son de la zona (si se cambian las zonas)
+    quitar_obras = {r['id'] for r in con.execute('SELECT id, doc FROM obras').fetchall()
+                    if not filtro.en_zona(json.loads(r['doc']), OPT['nuts'], OPT['codigos_postales'])}
+    for i in quitar_obras:
+        con.execute('DELETE FROM obras WHERE id=?', (i,))
     filas = [json.loads(r['doc']) for r in con.execute("SELECT doc FROM lic WHERE clase='si' AND cambiada=1")]
-    if not filas and not quitar:
+    obras = [json.loads(r['doc']) for r in con.execute('SELECT doc FROM obras WHERE cambiada=1')]
+    if not filas and not quitar and not obras and not quitar_obras:
         return 0, 0
     filas = [fila(d) for d in filas]
+    obras.sort(key=lambda o: (o.get('fecha_adjudicacion') or '', o['id']))
     ESTADO['paso'] = 'Guardando el Excel en OneDrive'
     actual = await od.bajar(OPT['archivo_excel'])
-    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas, ahora().strftime('%Y-%m-%d %H:%M'), quitar)
+    datos, nuevas, act = await asyncio.to_thread(excel.combinar, actual, filas, ahora().strftime('%Y-%m-%d %H:%M'),
+                                                 quitar, obras, quitar_obras)
     await od.subir(OPT['archivo_excel'], datos)
     (DATA / 'ultimo.xlsx').write_bytes(datos)
     con.execute("UPDATE lic SET en_excel=1, cambiada=0 WHERE clase='si'")
     con.execute("UPDATE lic SET cambiada=0 WHERE clase<>'si'")
+    con.execute('UPDATE obras SET en_excel=1, cambiada=0')
     kv_set('quitar', '[]')
     return nuevas, act
 
@@ -253,6 +297,14 @@ async def revisar(origen='programada', maxp=None):
                     f = feed.fecha(d.get('actualizada'))
                     if f and f > nuevo_hasta:
                         nuevo_hasta = f
+                    vieja = con.execute('SELECT doc FROM obras WHERE id=?', (d['id'],)).fetchone()
+                    o = obra(d, json.loads(vieja['doc']) if vieja else None)
+                    if o:
+                        if not vieja:
+                            res['obras'] = res.get('obras', 0) + 1
+                        con.execute('INSERT INTO obras(id, doc, en_excel, cambiada) VALUES(?,?,0,1) '
+                                    'ON CONFLICT(id) DO UPDATE SET doc=excluded.doc, cambiada=1',
+                                    (o['id'], json.dumps(o, ensure_ascii=False)))
                     previa = con.execute('SELECT clase, en_excel, doc FROM lic WHERE id=?', (d['id'],)).fetchone()
                     if previa:                     # ya la conocemos: solo se actualiza estado y plazo
                         if previa['clase'] == 'si':
@@ -295,9 +347,14 @@ async def revisar(origen='programada', maxp=None):
                     (inicio.isoformat(timespec='seconds'), ahora().isoformat(timespec='seconds'), json.dumps(res, ensure_ascii=False)))
         con.execute('DELETE FROM revisiones WHERE id NOT IN (SELECT id FROM revisiones ORDER BY id DESC LIMIT 60)')
         log.info('Revisión %s: %s', origen, {k: v for k, v in res.items() if k != 'dudosas'})
-        if res['anadidas']:
-            await notificar('Licitaciones nuevas', f'{res["anadidas"]} licitación(es) nueva(s) de control de calidad en obras. '
-                            f'Están en OneDrive: {OPT["archivo_excel"]}')
+        nuevas_lic = res['anadidas'] - res.get('obras', 0) if not res['error'] else 0
+        if nuevas_lic > 0 or (res.get('obras') and not res['error']):
+            partes = []
+            if nuevas_lic > 0:
+                partes.append(f'{nuevas_lic} licitación(es) nueva(s) de control de calidad en obras')
+            if res.get('obras'):
+                partes.append(f'{res["obras"]} obra(s) adjudicada(s) nueva(s)')
+            await notificar('Licitaciones', ' y '.join(partes) + f'. Están en OneDrive: {OPT["archivo_excel"]}')
         elif res['error'] and origen == 'programada':
             await notificar('Licitaciones: la revisión ha fallado', res['error'])
         return res
@@ -354,6 +411,9 @@ async def estado():
             'trabajando': ESTADO['trabajando'], 'paso': ESTADO['paso'], 'leido_hasta': kv_get('leido_hasta'),
             'claude': bool(OPT['anthropic_api_key']), 'revisiones': revs,
             'recientes': [fila(d) for d in recientes],
+            'obras': [json.loads(r['doc']) for r in con.execute(
+                "SELECT doc FROM obras ORDER BY json_extract(doc,'$.fecha_adjudicacion') DESC LIMIT 30")],
+            'n_obras': con.execute('SELECT COUNT(*) n FROM obras').fetchone()['n'],
             'pendientes': con.execute("SELECT COUNT(*) n FROM lic WHERE clase='si' AND en_excel=0").fetchone()['n'],
             'hay_copia': (DATA / 'ultimo.xlsx').exists()}
 

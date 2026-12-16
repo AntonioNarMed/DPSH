@@ -60,6 +60,12 @@
   </div>
 
   <div class="card">
+    <h2>Obras adjudicadas <span class="sub" id="nObras"></span></h2>
+    <div class="sub" style="margin-bottom:8px">Obras de tus zonas ya adjudicadas: posibles clientes para el control de calidad. Están en la hoja «Obras adjudicadas» del Excel.</div>
+    <div id="obras"></div>
+  </div>
+
+  <div class="card">
     <h2>Dudosas de la última revisión (no se han apuntado)</h2>
     <div class="sub" style="margin-bottom:8px">Parecen de control de calidad pero el filtro no lo tiene claro. Si alguna sí te interesa, dímelo para afinar las palabras clave.</div>
     <div id="dudosas"></div>
@@ -113,6 +119,12 @@ async function pintar() {
     ['Detectada', f => esc(f.detectada)], ['Fin de plazo', f => esc(f.fin_plazo)],
     ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto || f.titulo)}</a><div class="sub">${esc(f.organismo)}</div>`],
     ['Importe', f => euros(f.importe_sin_iva)], ['Estado', f => esc(f.estado_txt)]]);
+  $('nObras').textContent = e.n_obras ? `(${e.n_obras})` : '';
+  $('obras').innerHTML = tabla(e.obras || [], [
+    ['Adjudicada', f => esc(f.fecha_adjudicacion)],
+    ['Obra', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto)}</a><div class="sub">${esc(f.organismo)} · ${esc(f.lugar)}</div>`],
+    ['Constructora', f => esc(f.adjudicataria).replace(/\n/g, '<br>')], ['Importe', f => euros(f.importe_adjudicacion)],
+    ['Control de calidad', f => f.mencion ? '<span class="ok">Lo menciona</span>' : '<span class="sub">No consta</span>']]);
   $('dudosas').innerHTML = tabla(ult ? ult.dudosas || [] : [], [
     ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto)}</a><div class="sub">${esc(f.organismo)}</div>`],
     ['Por qué', f => esc(f.motivo)]]);
