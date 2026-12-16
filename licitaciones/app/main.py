@@ -86,13 +86,28 @@ def ahora():
 
 
 # ---------------------------------------------------------------- lectura de los feeds
+class NoEsFeed(Exception):
+    pass
+
+
 async def bajar(h: httpx.AsyncClient, url: str) -> str:
     fd, ruta = tempfile.mkstemp(suffix='.atom', dir=DATA)
-    with os.fdopen(fd, 'wb') as f:
-        async with h.stream('GET', url) as r:
-            r.raise_for_status()
-            async for trozo in r.aiter_bytes(1 << 16):
-                f.write(trozo)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            async with h.stream('GET', url) as r:
+                r.raise_for_status()
+                primero = True
+                async for trozo in r.aiter_bytes(1 << 16):
+                    if primero:
+                        cab = trozo[:600].lstrip().lower()
+                        if not (cab.startswith(b'<?xml') or b'<feed' in cab):
+                            raise NoEsFeed(f'La Plataforma no ha entregado los datos (ha devuelto una página de error '
+                                           f'en vez del feed) en {url.split("/")[2]}')
+                        primero = False
+                    f.write(trozo)
+    except Exception:
+        os.unlink(ruta)
+        raise
     return ruta
 
 
