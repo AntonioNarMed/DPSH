@@ -18,6 +18,7 @@ PC (web) ────┘   (complemento HA)     └─ ...\INFORME\Datos_informe
 | Carpeta | Qué es |
 |---|---|
 | `golpeos/` | Complemento de Home Assistant (servidor Python + la web) |
+| `licitaciones/` | Complemento aparte: revisión diaria de licitaciones de control de calidad en obras → Excel en OneDrive |
 | `android/` | App Android (la misma web dentro de un APK) |
 | `.github/workflows/apk.yml` | GitHub compila el APK en cada cambio |
 | `tools/adaptar_web.py` | Genera `golpeos/web/index.html` a partir de la web original |

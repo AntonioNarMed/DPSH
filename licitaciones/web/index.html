@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Licitaciones</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --tx:#1d2733; --sub:#5f6b78; --az:#1f4e78; --borde:#dde3e9; --ok:#1e7d32; --mal:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1b2027; --tx:#e7ebef; --sub:#9aa5b1; --az:#6ea8dc; --borde:#2c333c; --ok:#6cc070; --mal:#f2827a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--tx); }
+  main { max-width:980px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:16px; margin:0 0 10px; }
+  .sub { color:var(--sub); font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--borde); border-radius:10px; padding:16px; margin-top:14px; }
+  .fila { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  button, a.btn { background:var(--az); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; cursor:pointer; text-decoration:none; }
+  button.sec { background:transparent; color:var(--az); border:1px solid var(--az); }
+  button:disabled { opacity:.5; cursor:default; }
+  .ok { color:var(--ok); font-weight:600; } .mal { color:var(--mal); font-weight:600; }
+  .codigo { font-size:26px; font-weight:700; letter-spacing:3px; font-family:ui-monospace, monospace; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--borde); vertical-align:top; }
+  th { color:var(--sub); font-weight:600; font-size:12px; text-transform:uppercase; }
+  td a { color:var(--az); }
+  .vacio { color:var(--sub); padding:6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Licitaciones de control de calidad en obras</h1>
+  <div class="sub" id="resumen">Cargando…</div>
+
+  <div class="card">
+    <h2>Revisión diaria</h2>
+    <div class="fila">
+      <div style="flex:1" id="revision"></div>
+      <button id="btnRevisar">Revisar ahora</button>
+      <a class="btn sec" id="btnExcel" href="api/excel" style="display:none;background:transparent;color:var(--az);border:1px solid var(--az)">Descargar Excel</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>OneDrive</h2>
+    <div class="fila">
+      <div style="flex:1" id="onedrive"></div>
+      <button id="btnConectar">Conectar OneDrive</button>
+      <button class="sec" id="btnDesconectar" style="display:none">Desconectar</button>
+    </div>
+    <div id="codigo" style="display:none;margin-top:12px">
+      Abre <a id="codUrl" target="_blank" rel="noopener"></a>, escribe este código y entra con tu cuenta de Microsoft:
+      <div class="codigo" id="codTxt"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Últimas encontradas</h2>
+    <div id="recientes"></div>
+  </div>
+
+  <div class="card">
+    <h2>Dudosas de la última revisión (no se han apuntado)</h2>
+    <div class="sub" style="margin-bottom:8px">Parecen de control de calidad pero el filtro no lo tiene claro. Si alguna sí te interesa, dímelo para afinar las palabras clave.</div>
+    <div id="dudosas"></div>
+  </div>
+
+  <div class="card">
+    <h2>Historial</h2>
+    <div id="historial"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fecha = s => s ? new Date(s).toLocaleString('es-ES', {dateStyle:'short', timeStyle:'short'}) : '';
+const euros = n => n == null ? '' : n.toLocaleString('es-ES', {style:'currency', currency:'EUR', maximumFractionDigits:0});
+
+async function api(ruta, metodo='GET') {
+  const r = await fetch(ruta, {method: metodo});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+
+function tabla(filas, cols) {
+  if (!filas.length) return '<div class="vacio">Ninguna.</div>';
+  return '<table><tr>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr>' +
+    filas.map(f => '<tr>' + cols.map(c => `<td>${c[1](f)}</td>`).join('') + '</tr>').join('') + '</table>';
+}
+
+async function pintar() {
+  let e;
+  try { e = await api('api/estado'); } catch (err) { $('resumen').textContent = 'Error: ' + err.message; return; }
+  const ult = e.revisiones[0];
+  $('resumen').textContent = `Cada día a las ${e.hora} · Excel en OneDrive: ${e.excel}` + (e.claude ? ' · Dudosas revisadas por Claude' : '');
+  $('revision').innerHTML = e.trabajando ? `<b>Revisando…</b> <span class="sub">${esc(e.paso)}</span>`
+    : ult ? `Última: ${fecha(ult.inicio)} (${esc(ult.origen)}) · ` + (ult.error ? `<span class="mal">${esc(ult.error)}</span>`
+        : `<span class="ok">${ult.anadidas} nueva(s)</span>, ${ult.actualizadas} actualizada(s), ${ult.leidas} anuncios leídos`)
+    : 'Todavía no se ha hecho ninguna revisión.';
+  if (e.pendientes) $('revision').innerHTML += `<br><span class="mal">${e.pendientes} pendiente(s) de pasar al Excel</span>`;
+  $('btnRevisar').disabled = e.trabajando;
+  $('btnExcel').style.display = e.hay_copia ? '' : 'none';
+
+  const conectado = e.onedrive === 'conectado';
+  $('onedrive').innerHTML = conectado ? `<span class="ok">Conectado</span> ${e.cuenta ? 'como ' + esc(e.cuenta) : ''}`
+    : `<span class="mal">${esc(e.onedrive)}</span>`;
+  $('btnConectar').style.display = conectado ? 'none' : '';
+  $('btnDesconectar').style.display = conectado ? '' : 'none';
+  if (conectado) $('codigo').style.display = 'none';
+
+  $('recientes').innerHTML = tabla(e.recientes, [
+    ['Detectada', f => esc(f.detectada)], ['Fin de plazo', f => esc(f.fin_plazo)],
+    ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto || f.titulo)}</a><div class="sub">${esc(f.organismo)}</div>`],
+    ['Importe', f => euros(f.importe_sin_iva)], ['Estado', f => esc(f.estado_txt)]]);
+  $('dudosas').innerHTML = tabla(ult ? ult.dudosas || [] : [], [
+    ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto)}</a><div class="sub">${esc(f.organismo)}</div>`],
+    ['Por qué', f => esc(f.motivo)]]);
+  $('historial').innerHTML = tabla(e.revisiones, [
+    ['Cuándo', f => fecha(f.inicio)], ['Cómo', f => esc(f.origen)],
+    ['Resultado', f => f.error ? `<span class="mal">${esc(f.error)}</span>` : `${f.anadidas} nuevas, ${f.actualizadas} actualizadas, ${(f.dudosas||[]).length} dudosas`]]);
+  return e;
+}
+
+$('btnRevisar').onclick = async () => {
+  try { await api('api/revisar', 'POST'); } catch (err) { alert(err.message); }
+  pintar();
+};
+$('btnConectar').onclick = async () => {
+  try {
+    const d = await api('api/onedrive/conectar', 'POST');
+    $('codUrl').href = d.url; $('codUrl').textContent = d.url; $('codTxt').textContent = d.codigo;
+    $('codigo').style.display = '';
+  } catch (err) { alert(err.message); }
+};
+$('btnDesconectar').onclick = async () => {
+  if (confirm('¿Desconectar OneDrive? Dejará de guardar el Excel hasta que lo vuelvas a conectar.')) { await api('api/onedrive/desconectar', 'POST'); pintar(); }
+};
+pintar();
+setInterval(pintar, 5000);
+</script>
+</body>
+</html>
