@@ -11,7 +11,7 @@ DUDOSAS = ('ensayo', 'laboratorio', 'geotecn', 'control de calidad', 'control ca
 AJENAS = ('ascensor', 'elevacion', 'vehiculo', 'itv', 'i.t.v', 'tacografo', 'agua de consumo', 'aguas de consumo',
           'agua potable', 'aguas residuales', 'depuracion de aguas', 'e.d.a.r', 'edar', 'analitic', 'droga', 'orina',
           'alimento', 'legionel', 'gases', 'instalaciones industriales', 'reglamentari', 'oca ', '(oca)',
-          'commissioning', 'puesta en funcionamiento', 'mantenimiento', 'isotop', 'aguas subterraneas',
+          'commissioning', 'comisionado', 'puesta en funcionamiento', 'mantenimiento', 'isotop', 'aguas subterraneas',
           'calidad del aire', 'ruido', 'radiolog', 'sanitari', 'clinic', 'veterinari', 'textil', 'obras de arte')
 # Contratos de proyecto o dirección: el control de calidad va incluido, no se licita aparte
 PROYECTO = ('redaccion', 'proyecto basico', 'proyecto de ejecucion', 'direccion facultativa', 'concurso de proyectos',
@@ -50,12 +50,13 @@ def clasificar(d: dict, cpvs: list, palabras: list):
     contexto = normal(d.get('objeto') or d.get('titulo'))
     for lote in d['lotes']:
         nombre = normal(lote['nombre'])
-        if not nombre or any(p in nombre for p in PROYECTO) or any(a in nombre for a in AJENAS):
+        if not nombre or any(p in nombre for p in PROYECTO) or any(a in nombre + ' ' + contexto for a in AJENAS):
             continue
         # el objeto general va detrás del nombre del lote: «… obras de rehabilitación …» da el contexto de obra
         c, m = _clasificar({'objeto': lote['nombre'] + ' | ' + contexto, 'cpv': lote['cpv'] or principal['cpv']},
                            cpvs, palabras, filtrar_contexto=False)
-        propio = any(normal(p) in nombre for p in palabras) or any(x.startswith(tuple(cpvs)) for x in lote['cpv'])
+        # el propio lote tiene que decir que es control de calidad, ensayos o geotecnia (el CPV solo no basta)
+        propio = any(normal(p) in nombre for p in palabras) or any(x.startswith(GEOTECNIA) for x in lote['cpv'])
         if c == 'si' and propio:
             d['lotes_ok'].append(lote)
             motivo = motivo if d['lotes_ok'][1:] else f'Lote {lote["id"]}: {m}'
