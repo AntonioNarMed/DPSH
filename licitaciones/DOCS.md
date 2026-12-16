@@ -27,7 +27,7 @@ ciérralo antes de las 20:00 o simplemente quédate con la versión más recient
 - **Zona:** lugar de ejecución en Castilla-La Mancha (NUTS `ES42`) o, si no viene, organismo con código postal de
   Albacete, Ciudad Real, Cuenca, Guadalajara o Toledo.
 - **Estado:** en plazo (sin haber pasado la hora límite) o anuncio previo.
-- **Tema:** CPV de laboratorio, ensayos, control técnico o geotecnia, o alguna de las palabras clave en un contrato de obras.
+- **Tema:** CPV de laboratorio, ensayos, control técnico o geotecnia, o alguna de las palabras clave en un contrato de obras. Se mira también cada lote: si solo encaja un lote (p. ej. «Lote 4: Control calidad de obra»), sale en la columna **Lote** con el importe de ese lote.
 - **Dudosas:** las que tienen la palabra pero no está claro que sean de obras salen en el panel y no se apuntan. Si
   rellenas `anthropic_api_key`, Claude las revisa y apunta las que sí encajan (cuesta céntimos al día).
 

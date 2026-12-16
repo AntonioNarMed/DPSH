@@ -21,7 +21,27 @@ def en_zona(d: dict, nuts: list, cps: list) -> bool:
 
 
 def clasificar(d: dict, cpvs: list, palabras: list):
-    """('si' | 'duda' | 'no', motivo)."""
+    """('si' | 'duda' | 'no', motivo). Mira el contrato entero y, si no encaja, cada lote por separado.
+    Si encajan solo algunos lotes, los apunta en d['lotes_ok']."""
+    d['lotes_ok'] = []
+    principal = dict(d, cpv=d.get('cpv_principal', d.get('cpv', [])) if d.get('lotes') else d.get('cpv', []))
+    clase, motivo = _clasificar(principal, cpvs, palabras)
+    if clase == 'si' or not d.get('lotes'):
+        return clase, motivo
+    contexto = normal(d.get('objeto') or d.get('titulo'))
+    for lote in d['lotes']:
+        # el nombre del lote va con el objeto general delante: «… obras de rehabilitación …» da el contexto de obra
+        c, m = _clasificar({'objeto': lote['nombre'] + ' | ' + contexto, 'cpv': lote['cpv'] or principal['cpv']}, cpvs, palabras)
+        if c == 'si' and normal(lote['nombre']) and (any(normal(p) in normal(lote['nombre']) for p in palabras)
+                                                      or any(x.startswith(tuple(cpvs)) for x in lote['cpv'])):
+            d['lotes_ok'].append(lote)
+            motivo = motivo if d['lotes_ok'][1:] else f'Lote {lote["id"]}: {m}'
+    if d['lotes_ok']:
+        return 'si', motivo
+    return clase, motivo
+
+
+def _clasificar(d: dict, cpvs: list, palabras: list):
     texto = normal(d.get('objeto') or d.get('titulo'))
     cods = d.get('cpv', [])
     cpv = next((c for c in cods for p in cpvs if c.startswith(p)), '')

@@ -95,6 +95,16 @@ def entrada(e) -> dict:
         d['valor_estimado'] = _num(_txt(pp, 'BudgetAmount', 'EstimatedOverallContractAmount'))
     # CPV y lugar, del contrato y de sus lotes
     d['cpv'] = sorted({(x.text or '').strip() for x in _todos(cfs, 'ItemClassificationCode') if x.text})
+    d['cpv_principal'] = sorted({(x.text or '').strip() for x in _todos(pp, 'ItemClassificationCode') if x.text}) if pp is not None else []
+    d['lotes'] = []
+    for lot in (c for c in cfs if _ln(c.tag) == 'ProcurementProjectLot'):
+        lpp = _hijo(lot, 'ProcurementProject')
+        d['lotes'].append({
+            'id': _txt(lot, 'ID'), 'nombre': _txt(lpp, 'Name') if lpp is not None else '',
+            'cpv': sorted({(x.text or '').strip() for x in _todos(lot, 'ItemClassificationCode') if x.text}),
+            'importe_sin_iva': _num(_txt(lpp, 'BudgetAmount', 'TaxExclusiveAmount')) if lpp is not None else None,
+            'valor_estimado': _num(_txt(lpp, 'BudgetAmount', 'EstimatedOverallContractAmount')) if lpp is not None else None,
+        })
     nuts, lugares = set(), []
     for rl in _todos(cfs, 'RealizedLocation'):
         c = _txt(rl, 'CountrySubentityCode')

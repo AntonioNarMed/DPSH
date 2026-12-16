@@ -16,6 +16,7 @@ from openpyxl.utils import get_column_letter
 HOJA = 'Licitaciones'
 COLUMNAS = [  # título, clave, ancho
     ('Detectada', 'detectada', 11), ('Fin de plazo', 'fin_plazo', 16), ('Objeto', 'objeto', 60),
+    ('Lote', 'lote_txt', 34),
     ('Organismo', 'organismo', 34), ('Importe sin IVA (€)', 'importe_sin_iva', 15),
     ('Valor estimado (€)', 'valor_estimado', 15), ('Tipo', 'tipo', 12), ('Procedimiento', 'procedimiento', 18),
     ('Lugar', 'lugar', 20), ('CPV', 'cpv_txt', 22), ('Estado', 'estado_txt', 20), ('Expediente', 'expediente', 18),
@@ -124,7 +125,7 @@ def combinar(contenido: bytes | None, filas: list[dict], ahora: str = '') -> tup
             if not clave:
                 continue
             c = ws.cell(r, cab[tit], _valor(clave, d))
-            c.alignment = Alignment(vertical='top', wrap_text=tit in ('Objeto', 'Organismo'))
+            c.alignment = Alignment(vertical='top', wrap_text=tit in ('Objeto', 'Organismo', 'Lote'))
             if clave in ('importe_sin_iva', 'valor_estimado'):
                 c.number_format = '#,##0.00'
             elif clave == 'detectada':

@@ -165,6 +165,13 @@ def fila(d: dict) -> dict:
     if est == 'PUB' and d.get('fin_plazo') and d['fin_plazo'][:16] <= ahora().strftime('%Y-%m-%d %H:%M'):
         d['estado_txt'] = 'Plazo vencido'
     d['cpv_txt'] = ', '.join(d.get('cpv', []))
+    ok = d.get('lotes_ok') or []
+    d['lote_txt'] = '\n'.join(f'Lote {x["id"]}: {x["nombre"]}' for x in ok)
+    if ok:                       # el importe que cuenta es el de los lotes que interesan
+        for k in ('importe_sin_iva', 'valor_estimado'):
+            vals = [x.get(k) for x in ok if x.get(k) is not None]
+            if vals:
+                d[k] = sum(vals)
     return d
 
 
