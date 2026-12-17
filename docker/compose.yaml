@@ -1,0 +1,33 @@
+# Servicios del estudio fuera de Home Assistant (LXC 101 "servicios").
+# Los datos de cada app viven en /opt/servicios/datos/<app> (= /data del antiguo complemento).
+services:
+  licitaciones:
+    build:
+      context: ../licitaciones
+      args: {BUILD_FROM: "alpine:3.20"}
+    image: licitaciones:local
+    container_name: licitaciones
+    restart: unless-stopped
+    ports: ["8098:8098"]
+    environment:
+      TZ: Europe/Madrid
+      LICI_PASSWORD: ${LICI_PASSWORD:?pon LICI_PASSWORD en .env}
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+    volumes: ["/opt/servicios/datos/licitaciones:/data"]
+
+  golpeos:
+    build:
+      context: ../golpeos
+      args: {BUILD_FROM: "alpine:3.20"}
+    image: golpeos:local
+    container_name: golpeos
+    restart: unless-stopped
+    ports: ["8099:8099"]
+    environment:
+      TZ: Europe/Madrid
+    volumes: ["/opt/servicios/datos/golpeos:/data"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8099), 3)"]
+      interval: 1m
+    profiles: ["golpeos"]   # no arranca hasta el traslado (docker compose --profile golpeos up -d)
