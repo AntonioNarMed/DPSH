@@ -23,9 +23,11 @@ COLUMNAS = [  # título, clave, ancho
     ('Organismo', 'organismo', 34), ('Importe sin IVA (€)', 'importe_sin_iva', 15),
     ('Valor estimado (€)', 'valor_estimado', 15), ('Tipo', 'tipo', 12), ('Procedimiento', 'procedimiento', 18),
     ('Lugar', 'lugar', 20), ('CPV', 'cpv_txt', 22), ('Estado', 'estado_txt', 20), ('Expediente', 'expediente', 18),
-    ('Motivo', 'motivo', 24), ('Enlace', 'enlace', 12), ('Notas', None, 30), ('ID', 'id', 10),
+    ('Motivo', 'motivo', 24), ('Enlace', 'enlace', 12), ('Pliego administrativo', 'doc_pcap', 13),
+    ('Pliego técnico', 'doc_ppt', 13), ('Otros documentos', 'doc_otros', 30), ('Notas', None, 30), ('ID', 'id', 10),
 ]
-ACTUALIZAR = ('fin_plazo', 'estado_txt', 'importe_sin_iva', 'valor_estimado')
+DOCS = ('doc_pcap', 'doc_ppt', 'doc_otros')
+ACTUALIZAR = ('fin_plazo', 'estado_txt', 'importe_sin_iva', 'valor_estimado') + DOCS
 
 HOJA_OBRAS = 'Obras adjudicadas'
 COLUMNAS_OBRAS = [
@@ -34,15 +36,19 @@ COLUMNAS_OBRAS = [
     ('CIF', 'cif', 12), ('Importe adjudicación sin IVA (€)', 'importe_adjudicacion', 16),
     ('Presupuesto licitación sin IVA (€)', 'importe_sin_iva', 16), ('Control de calidad', 'control_calidad', 40),
     ('Estado', 'estado_txt', 14), ('Expediente', 'expediente', 18), ('Enlace', 'enlace', 12),
+    ('Pliego administrativo', 'doc_pcap', 13), ('Pliego técnico', 'doc_ppt', 13), ('Otros documentos', 'doc_otros', 30),
     ('Notas', None, 30), ('ID', 'id', 10),
 ]
-ACTUALIZAR_OBRAS = ('fecha_adjudicacion', 'adjudicataria', 'cif', 'importe_adjudicacion', 'control_calidad', 'estado_txt')
+ACTUALIZAR_OBRAS = ('fecha_adjudicacion', 'adjudicataria', 'cif', 'importe_adjudicacion', 'control_calidad',
+                    'estado_txt') + DOCS
+# columna → campo con la dirección del enlace
+ENLACES = {'enlace': 'enlace', 'doc_pcap': 'doc_pcap', 'doc_ppt': 'doc_ppt', 'doc_otros': 'doc_otros_uri'}
 
 AZUL = PatternFill('solid', start_color='1F4E78')
 VERDE = PatternFill('solid', start_color='385723')
 IMPORTES = ('importe_sin_iva', 'valor_estimado', 'importe_adjudicacion')
 FECHAS = ('detectada', 'fecha_adjudicacion')
-LARGAS = ('Objeto', 'Obra', 'Organismo', 'Lote', 'Adjudicataria', 'Control de calidad')
+LARGAS = ('Objeto', 'Obra', 'Organismo', 'Lote', 'Adjudicataria', 'Control de calidad', 'Otros documentos')
 
 
 def _valor(clave, d):
@@ -52,9 +58,16 @@ def _valor(clave, d):
             return datetime.strptime(str(v)[:10], '%Y-%m-%d').date()
         except ValueError:
             return v
-    if clave == 'enlace' and v:
+    if clave in ('enlace', 'doc_pcap', 'doc_ppt') and v:
         return 'Abrir'
     return v if v not in (None, '') else None
+
+
+def _enlazar(c, clave, d):
+    uri = d.get(ENLACES.get(clave, ''), '')
+    if uri:
+        c.hyperlink = uri
+        c.font = Font(color='0563C1', underline='single')
 
 
 def _hoja(wb, nombre, columnas, color):
@@ -92,10 +105,14 @@ def _poner(ws, cab, columnas, actualizar, filas, admitir=lambda d: True):
             for tit, clave, _ in columnas:
                 if clave in actualizar:
                     v = _valor(clave, d)
-                    if v is not None and ws.cell(r, cab[tit]).value != v:
-                        ws.cell(r, cab[tit]).value = v
+                    c = ws.cell(r, cab[tit])
+                    uri = d.get(ENLACES.get(clave, ''), '')
+                    if v is not None and (c.value != v or (uri and (not c.hyperlink or c.hyperlink.target != uri))):
+                        c.value = v
                         if clave in IMPORTES:
-                            ws.cell(r, cab[tit]).number_format = '#,##0.00'
+                            c.number_format = '#,##0.00'
+                        _enlazar(c, clave, d)
+                        c.alignment = Alignment(vertical='top', wrap_text=tit in LARGAS)
                         cambio = True
             actualizadas += cambio
             continue
@@ -113,9 +130,8 @@ def _poner(ws, cab, columnas, actualizar, filas, admitir=lambda d: True):
                 c.number_format = '#,##0.00'
             elif clave in FECHAS:
                 c.number_format = 'DD/MM/YYYY'
-            elif clave == 'enlace' and d.get('enlace'):
-                c.hyperlink = d['enlace']
-                c.font = Font(color='0563C1', underline='single')
+            elif clave in ENLACES:
+                _enlazar(c, clave, d)
         existentes[d['id']] = r
         nuevas += 1
     return nuevas, actualizadas

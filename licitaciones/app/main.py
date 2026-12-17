@@ -159,8 +159,20 @@ async def preguntar_claude(h, dudosas: list[dict]) -> set:
         return set()
 
 
+def documentos(d: dict) -> dict:
+    """Enlaces a los pliegos y al resto de documentos (proyecto, anexos…) que trae el anuncio."""
+    docs = d.get('documentos') or []
+    pcap = next((x['uri'] for x in docs if x['clase'] == 'pcap'), '')
+    ppt = next((x['uri'] for x in docs if x['clase'] == 'ppt'), '')
+    otros = [x for x in docs if x['clase'] == 'otro']
+    return {'doc_pcap': pcap, 'doc_ppt': ppt,
+            'doc_otros': '\n'.join(x['nombre'] for x in otros[:6]) + (f'\n(+{len(otros) - 6} más)' if len(otros) > 6 else ''),
+            'doc_otros_uri': otros[0]['uri'] if otros else ''}
+
+
 def fila(d: dict) -> dict:
     d = dict(d)
+    d.update(documentos(d))
     est = d.get('estado', '')
     d['estado_txt'] = feed.ESTADOS.get(est, est)
     if est == 'PUB' and d.get('fin_plazo') and d['fin_plazo'][:16] <= ahora().strftime('%Y-%m-%d %H:%M'):
@@ -206,7 +218,7 @@ def obra(d: dict, viejo: dict | None = None) -> dict | None:
         'control_calidad': cc, 'mencion': bool(mencion),
         'estado_txt': {'ADJ': 'Adjudicada', 'RES': 'Formalizada'}.get(d.get('estado'), d.get('estado')),
         'expediente': d.get('expediente'), 'enlace': d.get('enlace'), 'nuts': d.get('nuts', []),
-        'cp_organismo': d.get('cp_organismo'),
+        'cp_organismo': d.get('cp_organismo'), 'documentos': d.get('documentos', []), **documentos(d),
     }
 
 

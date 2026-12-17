@@ -121,6 +121,19 @@ def entrada(e) -> dict:
         fin = _txt(tp, 'TenderSubmissionDeadlinePeriod', 'EndDate')
         hora = _txt(tp, 'TenderSubmissionDeadlinePeriod', 'EndTime')
         d['fin_plazo'] = (fin[:10] + (' ' + hora[:5] if hora else '')) if fin else ''
+    # documentos: pliego administrativo (Legal…), técnico (Technical…) y otros (Additional…/GeneralDocument: proyecto…)
+    d['documentos'] = []
+    vistos = set()
+    for ref in cfs.iter():
+        tipo = _ln(ref.tag)
+        if not tipo.endswith('DocumentReference'):
+            continue
+        uri = next(((u.text or '').strip() for u in ref.iter() if _ln(u.tag) == 'URI' and u.text), '')
+        if not uri or uri in vistos:
+            continue
+        vistos.add(uri)
+        clase = 'pcap' if tipo.startswith('Legal') else 'ppt' if tipo.startswith('Technical') else 'otro'
+        d['documentos'].append({'clase': clase, 'nombre': _txt(ref, 'ID') or tipo, 'uri': uri})
     # criterios de adjudicación (a veces dicen «incremento del control de calidad», «ensayos adicionales»…)
     d['criterios'] = [t for t in (_txt(c, 'Description') for c in _todos(cfs, 'AwardingCriteria')) if t]
     # adjudicaciones: una por contrato o por lote

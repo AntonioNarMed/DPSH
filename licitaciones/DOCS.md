@@ -29,6 +29,9 @@ importe y fecha. Son posibles clientes: en muchas obras el control de calidad lo
 La columna **Control de calidad** dice si el anuncio lo menciona (p. ej. en los criterios de adjudicación) o si no
 consta. Las filas no se quitan; se actualizan al formalizarse el contrato.
 
+En las dos hojas hay enlaces al **pliego administrativo**, al **pliego técnico** y a **otros documentos** (proyecto, anexos…)
+cuando el anuncio los trae. Si la licitación viene de una plataforma autonómica, los enlaces llevan a esa plataforma.
+
 ## Qué entra
 
 - **Zona:** manda el lugar de ejecución (NUTS de la configuración). Solo si la licitación no lo indica se mira el código

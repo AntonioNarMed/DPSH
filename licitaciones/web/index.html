@@ -95,6 +95,9 @@ function tabla(filas, cols) {
     filas.map(f => '<tr>' + cols.map(c => `<td>${c[1](f)}</td>`).join('') + '</tr>').join('') + '</table>';
 }
 
+const docs = f => [[f.doc_pcap, 'Pliego adm.'], [f.doc_ppt, 'Pliego téc.'], [f.doc_otros_uri, 'Otros']]
+  .filter(x => x[0]).map(x => `<a href="${esc(x[0])}" target="_blank" rel="noopener">${x[1]}</a>`).join('<br>') || '<span class="sub">—</span>';
+
 async function pintar() {
   let e;
   try { e = await api('api/estado'); } catch (err) { $('resumen').textContent = 'Error: ' + err.message; return; }
@@ -118,13 +121,14 @@ async function pintar() {
   $('recientes').innerHTML = tabla(e.recientes, [
     ['Detectada', f => esc(f.detectada)], ['Fin de plazo', f => esc(f.fin_plazo)],
     ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto || f.titulo)}</a><div class="sub">${esc(f.organismo)}</div>`],
-    ['Importe', f => euros(f.importe_sin_iva)], ['Estado', f => esc(f.estado_txt)]]);
+    ['Importe', f => euros(f.importe_sin_iva)], ['Estado', f => esc(f.estado_txt)], ['Documentos', docs]]);
   $('nObras').textContent = e.n_obras ? `(${e.n_obras})` : '';
   $('obras').innerHTML = tabla(e.obras || [], [
     ['Adjudicada', f => esc(f.fecha_adjudicacion)],
     ['Obra', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto)}</a><div class="sub">${esc(f.organismo)} · ${esc(f.lugar)}</div>`],
     ['Constructora', f => esc(f.adjudicataria).replace(/\n/g, '<br>')], ['Importe', f => euros(f.importe_adjudicacion)],
-    ['Control de calidad', f => f.mencion ? '<span class="ok">Lo menciona</span>' : '<span class="sub">No consta</span>']]);
+    ['Control de calidad', f => f.mencion ? '<span class="ok">Lo menciona</span>' : '<span class="sub">No consta</span>'],
+    ['Documentos', docs]]);
   $('dudosas').innerHTML = tabla(ult ? ult.dudosas || [] : [], [
     ['Objeto', f => `<a href="${esc(f.enlace)}" target="_blank" rel="noopener">${esc(f.objeto)}</a><div class="sub">${esc(f.organismo)}</div>`],
     ['Por qué', f => esc(f.motivo)]]);
