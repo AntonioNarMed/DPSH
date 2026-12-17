@@ -12,6 +12,8 @@ import os
 import secrets
 import shutil
 import sqlite3
+import tarfile
+import tempfile
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -194,10 +196,13 @@ async def hacer(t):
         await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), e))
 
 
+TRASLADO = {'hecho': False}   # tras exportar para el traslado: no se escribe nada más ni se sube nada
+
+
 async def trabajador():
     while True:
         try:
-            if od.conectado():
+            if od.conectado() and not TRASLADO['hecho']:
                 t = con.execute('SELECT * FROM cola WHERE proximo<=? ORDER BY id LIMIT 1', (time.time(),)).fetchone()
                 if t:
                     try:
@@ -248,6 +253,37 @@ app = FastAPI(title='Golpeos DPSH', lifespan=vida)
 app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_methods=['*'], allow_headers=['*'])
 
 
+@app.middleware('http')
+async def tras_traslado(req: Request, siguiente):
+    """Después de exportar los datos para el traslado este servidor ya no acepta cambios."""
+    if TRASLADO['hecho'] and req.method not in ('GET', 'HEAD', 'OPTIONS'):
+        return JSONResponse({'detail': 'Servidor trasladado: cambia la dirección del servidor'}, status_code=503)
+    return await siguiente(req)
+
+
+@app.get('/api/traslado')
+def traslado(x_traslado: str = Header('')):
+    """Exporta toda la carpeta de datos (base de datos coherente, cola de fotos, miniaturas y opciones) para pasar
+    el servidor a otra máquina. Solo funciona si la opción token_traslado tiene valor y coincide; desde ese momento
+    este servidor deja de aceptar cambios y de subir a OneDrive."""
+    clave = str(OPT.get('token_traslado') or '')
+    if len(clave) < 24 or not secrets.compare_digest(x_traslado, clave):
+        raise HTTPException(404, 'Not Found')
+    TRASLADO['hecho'] = True
+    tmp = Path(tempfile.mkdtemp())
+    db = tmp / 'golpeos.db'
+    with sqlite3.connect(DATA / 'golpeos.db') as origen, sqlite3.connect(db) as destino:
+        origen.backup(destino)
+    tar = tmp / 'golpeos-datos.tar'
+    with tarfile.open(tar, 'w') as t:
+        t.add(db, 'golpeos.db')
+        for f in DATA.iterdir():
+            if not f.name.startswith('golpeos.db'):
+                t.add(f, f.name)
+    log.warning('Datos exportados para el traslado: este servidor queda en solo lectura')
+    return FileResponse(tar, filename='golpeos-datos.tar', media_type='application/x-tar')
+
+
 def usuario(authorization: str = Header(''), token: str = Query('')):
     tk = authorization.removeprefix('Bearer ').strip() or token
     r = con.execute('SELECT u.* FROM sesiones s JOIN usuarios u ON u.id=s.uid WHERE s.token=? AND u.activo=1', (tk,)).fetchone()
@@ -280,7 +316,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.1.0'}
+    return {'ok': True, 'version': '1.1.1'}
 
 
 @app.post('/api/login')

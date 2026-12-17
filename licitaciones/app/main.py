@@ -5,6 +5,8 @@ Público, se queda con las licitaciones de control de calidad en obras de la zon
 Excel de OneDrive. Tiene su propia conexión a OneDrive, independiente de Golpeos DPSH.
 """
 import asyncio
+import base64
+import hmac
 import json
 import logging
 import os
@@ -56,6 +58,12 @@ def opciones():
 OPT = opciones()
 ZONA = ZoneInfo(os.environ.get('TZ') or 'Europe/Madrid')
 EN_HA = bool(os.environ.get('SUPERVISOR_TOKEN'))
+# Fuera de Home Assistant (Docker): avisos por la API REST de HA con un token de larga duración,
+# y la web protegida con usuario y contraseña porque ya no hay panel de HA delante.
+HA_URL = os.environ.get('HA_URL', '').rstrip('/')
+HA_TOKEN = os.environ.get('HA_TOKEN', '')
+WEB_USUARIO = os.environ.get('LICI_USUARIO', 'admin')
+WEB_PASSWORD = os.environ.get('LICI_PASSWORD', '')
 
 con = sqlite3.connect(DATA / 'licitaciones.db', isolation_level=None, check_same_thread=False, timeout=30)
 con.row_factory = sqlite3.Row
@@ -223,13 +231,20 @@ def obra(d: dict, viejo: dict | None = None) -> dict | None:
 
 
 async def notificar(titulo, texto):
-    if not (EN_HA and OPT['notificar_home_assistant']):
+    if not OPT['notificar_home_assistant']:
+        return
+    if EN_HA:
+        url, tk = 'http://supervisor/core', os.environ['SUPERVISOR_TOKEN']
+    elif HA_URL and HA_TOKEN:
+        url, tk = HA_URL, HA_TOKEN
+    else:
         return
     try:
         async with httpx.AsyncClient(timeout=20) as h:
-            await h.post('http://supervisor/core/api/services/persistent_notification/create',
-                         headers={'Authorization': 'Bearer ' + os.environ['SUPERVISOR_TOKEN']},
-                         json={'title': titulo, 'message': texto, 'notification_id': 'licitaciones'})
+            r = await h.post(url + '/api/services/persistent_notification/create',
+                             headers={'Authorization': 'Bearer ' + tk},
+                             json={'title': titulo, 'message': texto, 'notification_id': 'licitaciones'})
+            r.raise_for_status()
     except Exception as ex:  # noqa: BLE001
         log.warning('No se ha podido avisar a Home Assistant: %s', ex)
 
@@ -406,6 +421,14 @@ async def solo_ingress(req: Request, siguiente):
     """Dentro de Home Assistant solo se entra por el panel lateral (ingress), que ya pide tu usuario."""
     if EN_HA and req.client and req.client.host not in ('172.30.32.2', '127.0.0.1'):
         return Response('Solo desde el panel de Home Assistant', status_code=403)
+    if not EN_HA and WEB_PASSWORD:
+        try:
+            u, _, pw = base64.b64decode(req.headers.get('authorization', '').removeprefix('Basic ')).decode().partition(':')
+        except Exception:  # noqa: BLE001
+            u = pw = ''
+        if not (hmac.compare_digest(u, WEB_USUARIO) and hmac.compare_digest(pw, WEB_PASSWORD)):
+            return Response('Usuario o contraseña incorrectos', status_code=401,
+                            headers={'WWW-Authenticate': 'Basic realm="Licitaciones", charset="UTF-8"'})
     return await siguiente(req)
 
 
