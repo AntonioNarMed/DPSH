@@ -243,6 +243,8 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
 .bar.sel{background:var(--ochre2);border-radius:6px}
 .bar.vac .n{color:var(--line)}
 .nf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:15px}
+.nf .nfno{min-height:44px}
+.nf .nfno[aria-pressed=true]{background:var(--pri,#c8861e);border-color:var(--pri,#c8861e);color:var(--onpri,#fff)}
 .nf input{width:6.5em;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
 .foto{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .foto .ph{width:120px;height:120px;border-radius:10px;background:var(--ochre2);display:grid;place-items:center;overflow:hidden;color:var(--mute);font-size:13px;text-align:center}
@@ -259,7 +261,7 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
   <div class="axis"><span>Prof. (m)</span><span class="sc num"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></span><span>N20</span></div>
   <div id="bars"></div>
   <div class="nf">
-    <label for="nfIn">Nivel freático (m)</label><input id="nfIn" inputmode="decimal" placeholder="no hay">
+    <label for="nfIn">Nivel freático (m)</label><input id="nfIn" inputmode="decimal" placeholder="m"><button class="btn nfno" id="nfNo" type="button" aria-pressed="false">No hay</button>
     <label for="rechIn">Golpeo de rechazo</label><input id="rechIn" inputmode="numeric">
     <textarea id="obs" aria-label="Observaciones del ensayo" placeholder="Observaciones de este ensayo (cota, incidencias, posición...)"></textarea>
   </div>
@@ -521,6 +523,7 @@ function render() {
   $('fecha').value = e.fecha || '';
   $('rechIn').value = e.rechazo;
   if (document.activeElement !== $('nfIn')) $('nfIn').value = e.nf || '';
+  $('nfNo').setAttribute('aria-pressed', String(e.nf === 'no hay'));
   if (document.activeElement !== $('obs')) $('obs').value = (e.obs || {})[ens] || '';
   $('tabs').innerHTML = [1, 2, 3].map(i => {
     const a = e.dpsh[i];
@@ -601,7 +604,8 @@ $('bars').addEventListener('click', ev => { const b = ev.target.closest('[data-t
 $('expSel').addEventListener('change', () => { curId = $('expSel').value; ens = 1; tramo = inicio(); buf = ''; render(); if (esAdmin()) pintarAsig(); });
 $('fecha').addEventListener('change', () => { E().fecha = $('fecha').value; guardar(); });
 $('rechIn').addEventListener('change', () => { const v = parseInt($('rechIn').value, 10); if (v > 0) { E().rechazo = v; guardar(); } render(); });
-$('nfIn').addEventListener('input', () => { E().nf = $('nfIn').value.replace(',', '.').trim(); guardar(); });
+$('nfIn').addEventListener('input', () => { E().nf = $('nfIn').value.replace(',', '.').trim(); $('nfNo').setAttribute('aria-pressed', String(E().nf === 'no hay')); guardar(); });
+$('nfNo').addEventListener('click', () => { E().nf = E().nf === 'no hay' ? '' : 'no hay'; $('nfIn').value = E().nf; guardar(); render(); });
 $('obs').addEventListener('input', () => { E().obs = E().obs || {}; E().obs[ens] = $('obs').value; guardar(); });
 
 // diálogo propio (alert/prompt no funcionan en la página)

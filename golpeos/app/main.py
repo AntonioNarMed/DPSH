@@ -316,7 +316,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.1.1'}
+    return {'ok': True, 'version': '1.1.2'}
 
 
 @app.post('/api/login')
