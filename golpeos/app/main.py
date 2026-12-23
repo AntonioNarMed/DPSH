@@ -4,11 +4,13 @@ Guarda expedientes y usuarios en SQLite, recibe fotos y las sube a OneDrive (y l
 y deja en la carpeta de cada expediente golpeos_dpsh.csv y Datos_informe.xlsx.
 """
 import asyncio
+import datetime
 import hashlib
 import io
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -18,6 +20,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
@@ -27,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
 import datos
+import informe
 from onedrive import NoConectado, OneDrive
 
 DATA = Path(os.environ.get('GOLPEOS_DATA', '/data'))
@@ -92,6 +96,7 @@ CREATE TABLE IF NOT EXISTS expedientes(id TEXT PRIMARY KEY, doc TEXT, updated RE
 CREATE TABLE IF NOT EXISTS fotos(exp TEXT, slot TEXT, t REAL, estado TEXT, nombre TEXT, error TEXT, PRIMARY KEY(exp, slot));
 CREATE TABLE IF NOT EXISTS marcos(clave TEXT PRIMARY KEY, doc TEXT, updated REAL);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS extra(exp TEXT PRIMARY KEY, num INTEGER, pend INTEGER DEFAULT 0, informe TEXT);
 CREATE TABLE IF NOT EXISTS cola(id INTEGER PRIMARY KEY, tipo TEXT, exp TEXT, dato TEXT, proximo REAL, intentos INTEGER DEFAULT 0, error TEXT);
 ''')
 LOCK = asyncio.Lock()
@@ -131,7 +136,7 @@ crear_admin()
 # ---------------------------------------------------------------- cola de trabajos para OneDrive
 def encolar(tipo, exp, dato=None, espera=0.0):
     """Encola un trabajo; los de tipo csv/datos se agrupan (solo uno pendiente por expediente)."""
-    if tipo in ('csv', 'datos', 'renombrar', 'carpeta'):
+    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe'):
         r = con.execute('SELECT id FROM cola WHERE tipo=? AND exp=?', (tipo, exp)).fetchone()
         if r:
             con.execute('UPDATE cola SET proximo=?, intentos=0, error=NULL WHERE id=?', (time.time() + espera, r['id']))
@@ -143,6 +148,44 @@ def encolar(tipo, exp, dato=None, espera=0.0):
 def leer_exp(eid):
     r = con.execute('SELECT doc FROM expedientes WHERE id=? AND borrado=0', (eid,)).fetchone()
     return json.loads(r['doc']) if r else None
+
+
+def extra(eid):
+    r = con.execute('SELECT * FROM extra WHERE exp=?', (eid,)).fetchone()
+    return {'num': r['num'], 'pend': r['pend'], 'informe': json.loads(r['informe']) if r['informe'] else None} if r else {}
+
+
+def poner_informe(eid, estado):
+    con.execute('INSERT INTO extra(exp, informe) VALUES(?,?) ON CONFLICT(exp) DO UPDATE SET informe=excluded.informe',
+                (eid, json.dumps(estado, ensure_ascii=False)))
+
+
+# lo que ya no se copia a cada expediente: el generador y la plantilla de Word se usan desde Plantillas
+NO_COPIAR = {'informe/generar_informe.py', 'informe/plantilla_informe.docx'}
+
+
+def ruta_contador():
+    return f"{OPT['carpeta_plantillas'].strip('/')}/DPSH/contador_expedientes.txt"
+
+
+async def asignar_numero(eid):
+    """Nº de expediente para los creados desde la app: el siguiente del contador común
+    (el mismo contador_expedientes.txt que usa la macro del Excel), sin repetir nunca."""
+    x = extra(eid)
+    if not x.get('pend') or x.get('num'):
+        return
+    b = await od.bajar(ruta_contador())
+    ultimo = int(re.sub(r'\D', '', b.decode('utf-8', 'ignore')) or 0) if b else 0
+    ultimo = max(ultimo, con.execute('SELECT MAX(num) m FROM extra').fetchone()['m'] or 0)
+    anio = datetime.datetime.now(ZONA).year
+    n = anio * 100 + 1 if anio > ultimo // 100 else ultimo + 1
+    await od.subir(ruta_contador(), f'{n}\r\n'.encode())
+    con.execute('UPDATE extra SET num=?, pend=0 WHERE exp=?', (n, eid))
+    log.info('Expediente %s: nº %s', eid, n)
+    encolar('datos', eid, espera=45)
+
+
+ZONA = ZoneInfo('Europe/Madrid')
 
 
 def carpeta_exp(e):
@@ -166,8 +209,11 @@ async def hacer(t):
     if tipo == 'carpeta':
         for sub in ('DPSH', 'INFORME/Imagenes', 'LABORATORIO'):
             await od.carpeta(f'{base}/{sub}')
+        await asignar_numero(eid)
         for linea in OPT['copiar_plantillas']:
             o, _, d = (s.strip() for s in linea.partition('>'))
+            if o.lower() in NO_COPIAR:
+                continue
             res = await od.copiar(f"{OPT['carpeta_plantillas'].strip('/')}/{o}", f'{base}/{d or o}')
             log.info('Plantilla %s → %s: %s', o, base, res)
     elif tipo == 'foto':
@@ -193,7 +239,20 @@ async def hacer(t):
         await od.subir(f'{base}/DPSH/golpeos_dpsh.csv', datos.csv_texto(e))
     elif tipo == 'datos':
         ruta = f'{base}/INFORME/Datos_informe.xlsx'
-        await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), e))
+        await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), {**e, 'num': extra(eid).get('num')}))
+    elif tipo == 'informe':
+        inicio = time.time()
+        poner_informe(eid, {'estado': 'generando', 't': inicio})
+        try:
+            r = await informe.generar(od, base, OPT['carpeta_plantillas'].strip('/'))
+        except NoConectado:
+            poner_informe(eid, {'estado': 'en cola', 't': inicio})
+            raise
+        except Exception as ex:  # noqa: BLE001  (no se reintenta solo: se avisa y se vuelve a pulsar)
+            log.exception('Informe de %s', eid)
+            r = {'ok': False, 'errores': [f'{type(ex).__name__}: {ex}'[:300]], 'avisos': []}
+        poner_informe(eid, {'estado': 'hecho' if r['ok'] else 'error', 't': time.time(), 'seg': round(time.time() - inicio),
+                            'errores': r['errores'], 'avisos': r['avisos']})
 
 
 TRASLADO = {'hecho': False}   # tras exportar para el traslado: no se escribe nada más ni se sube nada
@@ -309,14 +368,18 @@ def para(u, e):
     e = dict(e)
     e['fotos'] = {s: {'t': r['t'], 'estado': r['estado'], 'nombre': r['nombre'] or datos.nombre_foto(fotos_exp(e['id']), s),
                       'error': r['error']} for s, r in fotos_exp(e['id']).items()}
+    x = extra(e['id'])
+    e['num'] = x.get('num')
     if u['rol'] != 'admin':
         e.pop('cli', None)
+    else:
+        e['informe'] = x.get('informe')
     return e
 
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.1.2'}
+    return {'ok': True, 'version': '1.2.0'}
 
 
 @app.post('/api/login')
@@ -364,13 +427,14 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
             if json.loads(r['doc']).get('nombre', '').strip().lower() == nombre.lower():
                 raise HTTPException(409, 'Ya existe un expediente con ese nombre: ponle otro')
         if u['rol'] == 'admin':
-            doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv', 'sucio')}
+            doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv', 'sucio', 'num', 'informe')}
         else:                                   # el trabajador crea el expediente y queda asignado a él
             doc = {k: nuevo[k] for k in ('nombre', 'updated', *CAMPOS_TRABAJADOR) if k in nuevo}
             doc['asignados'] = [u['id']]
         doc['id'] = eid
         doc['nombre'] = nombre
         doc['creado_por'] = u['id']
+        con.execute('INSERT OR IGNORE INTO extra(exp, pend) VALUES(?, 1)', (eid,))
         encolar('carpeta', eid)
     else:
         if not puede(u, viejo):
@@ -378,7 +442,7 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
         if (nuevo.get('updated') or 0) < (viejo.get('updated') or 0):
             return para(u, viejo)                           # el del servidor es más reciente
         doc = dict(viejo)
-        claves = CAMPOS_TRABAJADOR if u['rol'] != 'admin' else [k for k in nuevo if k not in ('fotos', 'srv', 'id', 'nombre')]
+        claves = CAMPOS_TRABAJADOR if u['rol'] != 'admin' else [k for k in nuevo if k not in ('fotos', 'srv', 'id', 'nombre', 'num', 'informe')]
         for k in claves:
             if k in nuevo:
                 doc[k] = nuevo[k]
@@ -411,6 +475,22 @@ def enviar(eid: str, u=Depends(admin)):
     encolar('csv', eid)
     encolar('datos', eid)
     return {'ok': True}
+
+
+@app.post('/api/expedientes/{eid}/informe')
+def pedir_informe(eid: str, u=Depends(admin)):
+    if not leer_exp(eid):
+        raise HTTPException(404)
+    x = extra(eid).get('informe') or {}
+    if x.get('estado') not in ('en cola', 'generando'):
+        poner_informe(eid, {'estado': 'en cola', 't': time.time()})
+        encolar('informe', eid, espera=2)
+    return extra(eid).get('informe')
+
+
+@app.get('/api/expedientes/{eid}/informe')
+def ver_informe(eid: str, u=Depends(admin)):
+    return extra(eid).get('informe') or {}
 
 
 # ---- fotos

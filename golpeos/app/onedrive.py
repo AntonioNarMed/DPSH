@@ -138,6 +138,20 @@ class OneDrive:
             r.raise_for_status()
         return r.json()
 
+    async def hijos(self, p: str) -> list[dict]:
+        """Archivos y carpetas dentro de una carpeta ([] si no existe)."""
+        url = self.ruta(p) + '/children?$select=name,file,folder,size&$top=500'
+        out = []
+        while url:
+            r = await self._req('GET', url)
+            if r.status_code == 404:
+                return []
+            r.raise_for_status()
+            j = r.json()
+            out += j.get('value', [])
+            url = j.get('@odata.nextLink')
+        return out
+
     async def bajar(self, p: str) -> bytes | None:
         r = await self._req('GET', self.ruta(p) + '/content', follow_redirects=True)
         if r.status_code == 404:

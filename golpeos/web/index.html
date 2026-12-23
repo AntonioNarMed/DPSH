@@ -317,9 +317,11 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
     <button class="btn" data-copy="2" type="button">Copiar DPSH 2 · F16</button>
     <button class="btn" data-copy="3" type="button">Copiar DPSH 3 · I16</button>
     <button class="btn solo-admin" id="enviar" type="button">Enviar a OneDrive ahora</button>
+    <button class="btn solo-admin pri" id="infBtn" type="button">Generar informe de Word</button>
     <button class="btn" id="borrar" type="button">Borrar expediente</button>
   </div>
   <div class="msg" id="msg" role="status"></div>
+  <div class="msg solo-admin" id="infEst" role="status"></div>
 </section>
 
 <style>
@@ -521,6 +523,7 @@ function render() {
   $('expSel').innerHTML = Object.values(store).sort((a, b) => b.updated - a.updated)
     .map(x => `<option value="${esc(x.id)}"${x.id === curId ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
   $('fecha').value = e.fecha || '';
+  pintarInf(e);
   $('rechIn').value = e.rechazo;
   if (document.activeElement !== $('nfIn')) $('nfIn').value = e.nf || '';
   $('nfNo').setAttribute('aria-pressed', String(e.nf === 'no hay'));
@@ -1049,6 +1052,39 @@ $('enviar').addEventListener('click', async () => {
   try { await api('POST', `/api/expedientes/${encodeURIComponent(E().id)}/enviar`); $('msg').textContent = 'En cola: carpeta, golpeos y Datos_informe.xlsx van a OneDrive en unos segundos.'; }
   catch (err) { $('msg').textContent = E().srv ? 'No se ha podido: ' + err.message : 'El expediente aún no está en el servidor (sin conexión).'; }
   cargarAdmin();
+});
+// ---- informe de Word generado en el servidor (con la plantilla única de Plantillas)
+let infTimer = null;
+function textoInf(x) {
+  if (!x || !x.estado) return '';
+  const h = x.t ? new Date(x.t * 1000).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  if (x.estado === 'en cola') return 'Informe: en cola…';
+  if (x.estado === 'generando') return 'Informe: generándolo en el servidor…';
+  if (x.estado === 'hecho') return `Informe generado (${h}): INFORME\\Informe_generado.docx en la carpeta del expediente.` + ((x.avisos || []).length ? ' Avisos: ' + x.avisos.join(' · ') : '');
+  return `No se ha podido generar el informe (${h}): ` + ((x.errores || []).join(' · ') || 'error');
+}
+function pintarInf(e) {
+  const el = $('infEst'); if (!el) return;
+  el.hidden = !esAdmin();
+  const n = e.num ? `Nº de expediente: ${e.num}. ` : '';
+  el.textContent = n + textoInf(e.informe);
+  $('infBtn').disabled = !!(e.informe && ['en cola', 'generando'].includes(e.informe.estado));
+}
+async function vigilarInf(id) {
+  clearTimeout(infTimer);
+  try {
+    const x = await api('GET', `/api/expedientes/${encodeURIComponent(id)}/informe`);
+    if (store[id]) { store[id].informe = x; if (curId === id) pintarInf(store[id]); }
+    if (x && ['en cola', 'generando'].includes(x.estado)) infTimer = setTimeout(() => vigilarInf(id), 3000);
+  } catch (err) { if (curId === id) $('infEst').textContent = 'No se puede consultar el informe: ' + err.message; }
+}
+$('infBtn').addEventListener('click', async () => {
+  const id = E().id;
+  await subir();
+  if (!E().srv) { $('infEst').textContent = 'El expediente aún no está en el servidor (sin conexión).'; return; }
+  if (!(await dialogo('Antes de generar el informe, si has cambiado algo en el Excel del DPSH, ábrelo y guárdalo en el PC para que se recalcule. ¿Generar ahora?', '', false))) return;
+  try { const x = await api('POST', `/api/expedientes/${encodeURIComponent(id)}/informe`); E().informe = x; pintarInf(E()); vigilarInf(id); }
+  catch (err) { $('infEst').textContent = 'No se ha podido: ' + err.message; }
 });
 $('uAdd').addEventListener('click', async () => {
   try {

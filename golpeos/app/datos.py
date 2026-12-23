@@ -19,6 +19,7 @@ ORDEN = ['fecha', 'cliente', 'dni_cliente', 'telefono_cliente', 'email_cliente',
          'foto_portada', 'entorno', 'obra', 'incluir_losa', 'fecha_dpsh', 'construccion_a_realizar',
          'num_plantas', 'sotano', 'antecedentes']
 DESC = {
+    'expediente': 'Nº de expediente (lo da el servidor al crear el expediente en la app)',
     'fecha': 'Fecha del informe', 'cliente': 'Nombre completo del cliente · Pasa solo a la ficha del Excel de ensayos (DPSH)',
     'dni_cliente': 'DNI o CIF del cliente', 'telefono_cliente': 'Teléfono del cliente', 'email_cliente': 'Correo del cliente',
     'localidad': 'Municipio donde se ubica la parcela · Pasa solo a la ficha del Excel de ensayos (DPSH)',
@@ -92,6 +93,8 @@ def valores(e):
     if e.get('fecha'):
         v['fecha_dpsh'] = largo(e['fecha'])
     v.setdefault('texto_sulfatos', SULFATOS)
+    if e.get('num'):
+        v['expediente'] = e['num']
     for k in ('superficie', 'superficie_solar', 'num_plantas', 'num_muestras'):
         if k in v:
             v[k] = _num(v[k])

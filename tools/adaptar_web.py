@@ -21,6 +21,7 @@ def cortar(ini, fin, nuevo=''):
 
 
 # ------------------------------------------------------------------ cabecera
+rep("  $('fecha').value = e.fecha || '';", "  $('fecha').value = e.fecha || '';\n  pintarInf(e);")
 rep('<title>Golpeos DPSH de campo</title>', '<title>Golpeos DPSH</title>\n<meta name="theme-color" content="#24343d">')
 s = re.sub(r'<meta name="claude:search"[^>]*>\n', '', s)
 rep('''  <div class="sync" id="sync">Guardado en este dispositivo</div>
@@ -54,6 +55,7 @@ rep('''    <button class="btn" id="zip" type="button" hidden>Descargar todo (ZIP
     <button class="btn" id="xls" type="button" hidden>Descargar Datos_informe.xlsx</button>
     <button class="btn" id="csv" type="button" hidden>Descargar CSV</button>
 ''', '''    <button class="btn solo-admin" id="enviar" type="button">Enviar a OneDrive ahora</button>
+    <button class="btn solo-admin pri" id="infBtn" type="button">Generar informe de Word</button>
 ''')
 rep('''<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -63,6 +65,7 @@ rep('''<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.mi
 rep('''  <div class="msg" id="msg" role="status"></div>
 </section>
 </main>''', '''  <div class="msg" id="msg" role="status"></div>
+  <div class="msg solo-admin" id="infEst" role="status"></div>
 </section>
 
 <style>
@@ -399,6 +402,39 @@ $('enviar').addEventListener('click', async () => {
   try { await api('POST', `/api/expedientes/${encodeURIComponent(E().id)}/enviar`); $('msg').textContent = 'En cola: carpeta, golpeos y Datos_informe.xlsx van a OneDrive en unos segundos.'; }
   catch (err) { $('msg').textContent = E().srv ? 'No se ha podido: ' + err.message : 'El expediente aún no está en el servidor (sin conexión).'; }
   cargarAdmin();
+});
+// ---- informe de Word generado en el servidor (con la plantilla única de Plantillas)
+let infTimer = null;
+function textoInf(x) {
+  if (!x || !x.estado) return '';
+  const h = x.t ? new Date(x.t * 1000).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  if (x.estado === 'en cola') return 'Informe: en cola…';
+  if (x.estado === 'generando') return 'Informe: generándolo en el servidor…';
+  if (x.estado === 'hecho') return `Informe generado (${h}): INFORME\\Informe_generado.docx en la carpeta del expediente.` + ((x.avisos || []).length ? ' Avisos: ' + x.avisos.join(' · ') : '');
+  return `No se ha podido generar el informe (${h}): ` + ((x.errores || []).join(' · ') || 'error');
+}
+function pintarInf(e) {
+  const el = $('infEst'); if (!el) return;
+  el.hidden = !esAdmin();
+  const n = e.num ? `Nº de expediente: ${e.num}. ` : '';
+  el.textContent = n + textoInf(e.informe);
+  $('infBtn').disabled = !!(e.informe && ['en cola', 'generando'].includes(e.informe.estado));
+}
+async function vigilarInf(id) {
+  clearTimeout(infTimer);
+  try {
+    const x = await api('GET', `/api/expedientes/${encodeURIComponent(id)}/informe`);
+    if (store[id]) { store[id].informe = x; if (curId === id) pintarInf(store[id]); }
+    if (x && ['en cola', 'generando'].includes(x.estado)) infTimer = setTimeout(() => vigilarInf(id), 3000);
+  } catch (err) { if (curId === id) $('infEst').textContent = 'No se puede consultar el informe: ' + err.message; }
+}
+$('infBtn').addEventListener('click', async () => {
+  const id = E().id;
+  await subir();
+  if (!E().srv) { $('infEst').textContent = 'El expediente aún no está en el servidor (sin conexión).'; return; }
+  if (!(await dialogo('Antes de generar el informe, si has cambiado algo en el Excel del DPSH, ábrelo y guárdalo en el PC para que se recalcule. ¿Generar ahora?', '', false))) return;
+  try { const x = await api('POST', `/api/expedientes/${encodeURIComponent(id)}/informe`); E().informe = x; pintarInf(E()); vigilarInf(id); }
+  catch (err) { $('infEst').textContent = 'No se ha podido: ' + err.message; }
 });
 $('uAdd').addEventListener('click', async () => {
   try {
