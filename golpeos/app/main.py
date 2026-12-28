@@ -402,7 +402,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.4.0'}
+    return {'ok': True, 'version': '1.5.0'}
 
 
 @app.post('/api/login')

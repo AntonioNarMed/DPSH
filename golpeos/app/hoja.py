@@ -91,8 +91,10 @@ def faltan(e, k):
     out = [] if e.get('num') else ['nº de expediente']
     out += [t for c, t in (('operador', 'operador'), ('tiempo', 'tiempo que hacía'), ('puntaza', 'tipo de puntaza'), ('maza', 'comprobar maza y caída'),
                           ('varillas', 'comprobar varillas')) if not _txt(com.get(c))]
-    out += [t for c, t in (('pos', 'posición'), ('cota', 'cota'), ('diam', 'diámetro de la puntaza'), ('incl', 'inclinación'),
+    out += [t for c, t in (('cota', 'cota'), ('diam', 'diámetro de la puntaza'), ('incl', 'inclinación'),
                            ('ritmo', 'golpes por minuto')) if not _txt(x.get(c))]
+    if not (_txt(x.get('pos')) or _txt(x.get('utm'))):
+        out.append('posición o coordenadas')
     metros = int(len(a) * STEP + 1e-6)
     sin = [str(m) for m in range(1, metros + 1) if not _txt(x.get(f'par{m}'))]
     if sin:
@@ -184,23 +186,22 @@ def pagina(c, e, k, logo, texto_decl):
     izq = [('Nº expediente', e.get('num')),
            ('Fecha del ensayo', _fecha(e.get('fecha'))), ('Cliente', cli.get('cliente')),
            ('Tipo de obra', cli.get('obra') or cli.get('construccion_a_realizar')), ('Dirección', obra),
-           ('Posición', x.get('pos')), ('Cota (m)', cota), ('Nivel freático', nivel_agua(e)), ('Tiempo', com.get('tiempo')),
+           ('Posición', x.get('pos')), ('UTM ETRS89', x.get('utm')), ('Cota (m)', cota), ('Nivel freático', nivel_agua(e)), ('Tiempo', com.get('tiempo')),
            ('Operador', com.get('operador'))]
     diam = _num(x.get('diam'))
-    der = [('Equipo', 'EQ-15, fabricación propia'), ('Maza y caída', '63,5 kg y 75 cm'),
+    der = [('Equipo', 'EQ-15, fabricación propia'), ('Peso de la maza', '63,5 kg'), ('Altura de caída', '75 cm'),
            ('Puntaza', '20 cm², 90°' + (f", {_txt(com.get('puntaza')).lower()}" if _txt(com.get('puntaza')) else '')),
            ('Diámetro medido', f'{coma(diam, 1)} mm' if diam else ''), ('Varillaje', '32 mm'), ('Intervalo de golpeo', '20 cm'),
-           ('Maza y caída', {'Sí': 'Comprobadas'}.get(_txt(com.get('maza')), com.get('maza'))),
-           ('Varillas', {'Sí': 'Rectas, comprobadas'}.get(_txt(com.get('varillas')), com.get('varillas'))),
+           ('Comprobación', {'Sí': 'Maza y caída: comprobadas', 'No': 'Maza y caída: sin comprobar'}.get(_txt(com.get('maza')), '')),
+           ('Varillas', {'Sí': 'Rectas, comprobadas', 'No': 'No están rectas'}.get(_txt(com.get('varillas')), '')),
            ('Inclinación', f"{_txt(x.get('incl')).replace('.', ',')} %" if _txt(x.get('incl')) else ''),
            ('Golpes por minuto', x.get('ritmo'))]
-    der[6] = ('Comprobación', der[6][1] and f'Maza y caída: {der[6][1].lower()}')
     y -= 5
-    for i in range(10):
+    for i in range(11):
         yy = y - (i + 1) * al
         h.dato(M, yy, w1, al, izq[i][0], izq[i][1], 74)
         h.dato(M + w1 + g, yy, w2, al, der[i][0], der[i][1], 84)
-    y -= 10 * al + 8
+    y -= 11 * al + 8
     # tabla y barras
     fila, cab = 13.2, 18
     cw = (62, 38, 46)

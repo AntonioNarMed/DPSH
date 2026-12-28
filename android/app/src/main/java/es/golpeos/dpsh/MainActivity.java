@@ -1,13 +1,20 @@
 package es.golpeos.dpsh;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -25,6 +32,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * La app es la misma web que sirve la Raspberry, metida dentro del APK para que abra
@@ -34,6 +42,9 @@ public class MainActivity extends Activity {
 
     private static final String CONFIGURAR = "https://appassets.androidplatform.net/assets/web/index.html";
     private static final int ELEGIR_FOTO = 1;
+    private static final int PEDIR_UBICACION = 2;
+    private static final long ESPERA_GPS = 40000;       // ms como mucho buscando señal
+    private static final float PRECISION_BUENA = 4f;    // m: con esto ya no se espera más
 
     private WebView web;
     private ValueCallback<Uri[]> callbackFotos;
@@ -205,11 +216,100 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
+    // ---- posición del ensayo (la página va por http y ahí el navegador no deja usar el GPS: se hace desde aquí)
+    private final Handler reloj = new Handler(Looper.getMainLooper());
+    private LocationListener oyente;
+    private Location mejor;
+
+    private void responderUbicacion(String json) {
+        web.evaluateJavascript("window.golpeosUbicacion && window.golpeosUbicacion(" + json + ")", null);
+    }
+
+    private void errorUbicacion(String cual) {
+        responderUbicacion("{\"error\":\"" + cual + "\"}");
+    }
+
+    private void ubicar() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, PEDIR_UBICACION);
+            return;
+        }
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (lm == null || !lm.getAllProviders().contains(LocationManager.GPS_PROVIDER)
+                || !lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            errorUbicacion("apagado");
+            return;
+        }
+        pararGps();
+        mejor = null;
+        oyente = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location l) {
+                if (mejor == null || l.getAccuracy() <= mejor.getAccuracy()) mejor = l;
+                if (l.hasAccuracy() && l.getAccuracy() <= PRECISION_BUENA) terminarGps();
+            }
+
+            @Override
+            public void onProviderEnabled(String p) {
+            }
+
+            @Override
+            public void onProviderDisabled(String p) {
+            }
+
+            @Override
+            public void onStatusChanged(String p, int estado, Bundle extras) {
+            }
+        };
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500, 0, oyente, Looper.getMainLooper());
+            reloj.postDelayed(this::terminarGps, ESPERA_GPS);
+        } catch (SecurityException e) {
+            pararGps();
+            errorUbicacion("permiso");
+        }
+    }
+
+    private void pararGps() {
+        reloj.removeCallbacksAndMessages(null);
+        LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (oyente != null && lm != null) lm.removeUpdates(oyente);
+        oyente = null;
+    }
+
+    private void terminarGps() {
+        if (oyente == null) return;
+        pararGps();
+        if (mejor == null) errorUbicacion("senal");
+        else responderUbicacion(String.format(Locale.US, "{\"lat\":%.8f,\"lon\":%.8f,\"prec\":%.1f}",
+                mejor.getLatitude(), mejor.getLongitude(), mejor.hasAccuracy() ? mejor.getAccuracy() : 0f));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int codigo, String[] permisos, int[] res) {
+        super.onRequestPermissionsResult(codigo, permisos, res);
+        if (codigo != PEDIR_UBICACION) return;
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) ubicar();
+        else errorUbicacion("permiso");
+    }
+
+    @Override
+    protected void onDestroy() {
+        pararGps();
+        super.onDestroy();
+    }
+
     /** La web pregunta por aquí si está dentro del APK. */
     private class Puente {
         @JavascriptInterface
         public String version() {
             return BuildConfig.VERSION_NAME;
+        }
+
+        /** Coge la posición con el GPS y la devuelve en window.golpeosUbicacion({lat, lon, prec} o {error}). */
+        @JavascriptInterface
+        public void ubicar() {
+            runOnUiThread(MainActivity.this::ubicar);
         }
 
         /** "" vuelve a la pantalla de poner servidor. */

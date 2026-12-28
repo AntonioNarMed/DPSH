@@ -312,7 +312,9 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
     <label>¿Maza y caída comprobadas?<select data-g="maza"><option value="">–</option><option>Sí</option><option>No</option></select></label>
     <label>¿Varillas rectas?<select data-g="varillas"><option value="">–</option><option>Sí</option><option>No</option></select></label>
     <h3 id="labTit">DPSH 1</h3>
-    <label>Posición<input data-l="pos" placeholder="Coordenadas o referencia en la parcela"></label>
+    <label>Posición en la parcela<input data-l="pos" placeholder="Esquina norte, a 3 m de la valla"></label>
+    <label>Coordenadas UTM (ETRS89)<input data-l="utm" placeholder="X, Y, huso y precisión"></label>
+    <div id="gpsBox" hidden><button class="btn" id="gps" type="button">Coger la posición con el GPS</button><small id="gpsMsg" role="status" style="display:block;margin-top:4px;color:var(--mute)"></small></div>
     <label>Cota (m)<input data-l="cota" placeholder="0,00 o cota de emboquille"></label>
     <label>Diámetro medido de la puntaza (mm)<input data-l="diam" inputmode="decimal" placeholder="50,5"></label>
     <label>Inclinación (%)<input data-l="incl" inputmode="decimal" placeholder="0"></label>
@@ -826,6 +828,42 @@ function renderLab() {
   $('labRes').textContent = !con.length ? 'Sin golpeos' : !labEst[curId] ? '' : n ? `Faltan ${n} datos` : 'Completo';
   $('labFalta').textContent = (est[ens] || []).length ? `Falta en el DPSH ${ens}: ${est[ens].join('; ')}.` : '';
 }
+// ---- coordenadas del ensayo con el GPS del móvil (solo en la app de Android)
+function utm(lat, lon) {                        // proyección UTM sobre GRS80 (ETRS89); fórmulas de Krüger
+  const h = Math.floor((lon + 180) / 6) + 1, r = Math.PI / 180, f = 1 / 298.257222101, n = f / (2 - f);
+  const A = 6378137 / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64), e = 2 * Math.sqrt(n) / (1 + n);
+  const al = [n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16, 13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240];
+  const s = Math.sin(lat * r), t = Math.sinh(Math.atanh(s) - e * Math.atanh(e * s)), dl = (lon - (h * 6 - 183)) * r;
+  const xi = Math.atan2(t, Math.cos(dl)), et = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+  let N0 = xi, E0 = et;
+  al.forEach((a, i) => { const j = 2 * (i + 1); N0 += a * Math.sin(j * xi) * Math.cosh(j * et); E0 += a * Math.cos(j * xi) * Math.sinh(j * et); });
+  return { x: 500000 + 0.9996 * A * E0, y: 0.9996 * A * N0 + (lat < 0 ? 1e7 : 0), h };
+}
+let gpsPara = null;
+$('gpsBox').hidden = !(APK && window.GolpeosAndroid.ubicar);
+$('gps').addEventListener('click', async () => {
+  if (gpsPara) return;
+  const l = (E().lab || {})[ens] || {};
+  if (l.utm && !(await dialogo(`El DPSH ${ens} ya tiene coordenadas. ¿Cambiarlas por la posición de ahora?`, '', false))) return;
+  gpsPara = { id: curId, ens }; $('gps').disabled = true;
+  $('gpsMsg').textContent = `Buscando la señal GPS para el DPSH ${ens}… Quédate junto al ensayo, hasta 40 segundos.`;
+  window.GolpeosAndroid.ubicar();
+});
+window.golpeosUbicacion = p => {
+  const d = gpsPara; gpsPara = null; $('gps').disabled = false;
+  if (!d || !store[d.id]) return;
+  if (p.error) {
+    $('gpsMsg').textContent = { permiso: 'Sin permiso de ubicación precisa: dáselo a la app en los ajustes del móvil.', apagado: 'La ubicación del móvil está apagada: enciéndela y vuelve a pulsar.',
+      senal: 'No hay señal GPS. Sal a cielo abierto y vuelve a pulsar.' }[p.error] || 'No se ha podido coger la posición.';
+    return;
+  }
+  const u = utm(p.lat, p.lon), e = store[d.id], l = e.lab = e.lab || {};
+  l[d.ens] = l[d.ens] || {};
+  l[d.ens].utm = `X ${Math.round(u.x)}, Y ${Math.round(u.y)}, huso ${u.h} (± ${Math.max(1, Math.ceil(p.prec))} m)`;
+  if (curId === d.id) { guardar(); renderLab(); pedirLab(); }
+  else { e.updated = Date.now(); e.sucio = true; guardarLocal(); subir(); }
+  $('gpsMsg').textContent = `Posición del DPSH ${d.ens} guardada, con un error de unos ${Math.ceil(p.prec)} m.` + (p.prec > 10 ? ' Es mucho: espera un minuto a cielo abierto y repítelo.' : '');
+};
 let labT = null;
 function pedirLab() {
   clearTimeout(labT);
