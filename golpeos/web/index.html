@@ -107,6 +107,8 @@ body:not(.en-inicio) .inicio{display:none}
   <h1 id="titulo">Expediente</h1>
   <div class="exp">
     <select id="expSel" aria-label="Expediente" hidden></select>
+    <label class="flab">Nº de expediente <input id="numIn" inputmode="numeric" maxlength="6" placeholder="Sin número" style="width:7.5em"></label>
+    <button class="btn solo-admin" id="numSig" type="button">Dar el siguiente</button>
     <label class="flab">Fecha del ensayo <input id="fecha" type="date"></label>
   </div>
   <div class="sync" id="sync">Guardado en este dispositivo</div>
@@ -344,11 +346,6 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
     <button class="btn solo-admin pri" id="infBtn" type="button">Generar informe de Word</button>
     <button class="btn" id="borrar" type="button">Borrar expediente</button>
   </div>
-  <div class="nf solo-admin">
-    <label for="numIn">Nº de expediente</label><input id="numIn" inputmode="numeric" maxlength="6" placeholder="202633">
-    <button class="btn" id="numOk" type="button">Guardar nº</button>
-    <button class="btn" id="numSig" type="button">Dar el siguiente</button>
-  </div>
   <div class="msg" id="msg" role="status"></div>
   <div class="msg solo-admin" id="infEst" role="status"></div>
 </section>
@@ -422,7 +419,7 @@ function pintarLista() {
     const ds = [1, 2, 3].map(i => (x.dpsh && x.dpsh[i]) || []).map((a, i) => a.length ? `<span class="chip${a[a.length - 1] >= (x.rechazo || 100) ? ' rech' : ''}">DPSH ${i + 1} · ${(a.length * 0.2).toFixed(1).replace('.', ',')} m</span>` : '').join('');
     const nf = Object.keys(x.fotos || {}).length;
     const l2 = [fechaCorta(x.fecha), x.cli && x.cli.localidad, x.cli && x.cli.cliente].filter(Boolean).map(esc).join(' · ');
-    return `<button class="item" type="button" data-abrir="${esc(x.id)}"><b>${esc(x.nombre)}</b>${l2 ? `<span class="l2">${l2}</span>` : ''}<span class="l3">${ds || '<span class="chip pend">Sin golpeos</span>'}${nf ? `<span class="chip">${nf} foto${nf > 1 ? 's' : ''}</span>` : ''}${x.sucio ? '<span class="chip pend">Pendiente de enviar</span>' : ''}</span></button>`;
+    return `<button class="item" type="button" data-abrir="${esc(x.id)}"><b>${esc(x.nombre)}${x.num ? ` · ${x.num}` : ''}</b>${l2 ? `<span class="l2">${l2}</span>` : ''}<span class="l3">${ds || '<span class="chip pend">Sin golpeos</span>'}${nf ? `<span class="chip">${nf} foto${nf > 1 ? 's' : ''}</span>` : ''}${x.sucio ? '<span class="chip pend">Pendiente de enviar</span>' : ''}</span></button>`;
   }).join('') : `<div class="vacio">${q ? 'Ningún expediente coincide con la búsqueda.' : 'Todavía no hay expedientes. Pulsa «Nuevo expediente» para empezar.'}</div>`;
 }
 function irInicio() {
@@ -510,7 +507,7 @@ async function subir() {
         const { fotos, sucio, srv, ...cuerpo } = e;
         const r = await api('PUT', '/api/expedientes/' + encodeURIComponent(e.id), cuerpo);
         const l = store[e.id]; if (!l) continue;
-        l.srv = true; l.fotos = fotosDe(r.fotos, e.id);
+        l.srv = true; l.num = r.num; l.fotos = fotosDe(r.fotos, e.id);
         if (l.updated === enviado) l.sucio = false;
         if ((r.updated || 0) > (l.updated || 0)) { store[e.id] = { ...r, srv: true, fotos: fotosDe(r.fotos, e.id) }; }
       } catch (err) {
@@ -534,7 +531,7 @@ async function sincronizar() {
   for (const r of lista) {
     const l = store[r.id];
     if (!l || !l.sucio || (r.updated || 0) > (l.updated || 0)) store[r.id] = { ...r, srv: true, fotos: fotosDe(r.fotos, r.id) };
-    else l.fotos = fotosDe(r.fotos, r.id);
+    else { l.fotos = fotosDe(r.fotos, r.id); l.num = r.num; }
   }
   for (const l of Object.values(store)) if (l.srv && !ids.has(l.id) && !l.ejemplo) delete store[l.id];   // borrado o ya no asignado
   const reales = Object.values(store).filter(x => !x.ejemplo);
@@ -552,6 +549,10 @@ function render() {
   $('expSel').innerHTML = Object.values(store).sort((a, b) => b.updated - a.updated)
     .map(x => `<option value="${esc(x.id)}"${x.id === curId ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
   $('fecha').value = e.fecha || '';
+  if (document.activeElement !== $('numIn')) $('numIn').value = e.num || '';
+  $('numIn').readOnly = !esAdmin();
+  $('numIn').placeholder = e.srv ? 'Sin número' : 'Al conectar';
+  $('numSig').hidden = !!e.num || !e.srv || !esAdmin();
   pintarInf(e);
   $('rechIn').value = e.rechazo;
   if (document.activeElement !== $('nfIn')) $('nfIn').value = e.nf || '';
@@ -1143,8 +1144,6 @@ function textoInf(x) {
 function pintarInf(e) {
   const el = $('infEst'); if (!el) return;
   el.hidden = !esAdmin();
-  if (document.activeElement !== $('numIn')) $('numIn').value = e.num || '';
-  $('numSig').hidden = !!e.num;
   el.textContent = textoInf(e.informe);
   $('infBtn').disabled = !!(e.informe && ['en cola', 'generando'].includes(e.informe.estado));
 }
@@ -1164,12 +1163,11 @@ async function ponerNum(num) {
     const x = await api('PUT', `/api/expedientes/${encodeURIComponent(id)}/num`, { num });
     if (store[id]) store[id].num = x.num;
     $('numIn').blur(); render(); pedirLab();
-    $('msg').textContent = x.num ? `Nº de expediente: ${x.num}.` : 'Pedido el siguiente número: sale aquí en unos segundos.';
-    if (!x.num) setTimeout(sincronizar, 9000);
-  } catch (err) { $('msg').textContent = 'No se ha guardado el número: ' + err.message; }
+    $('msg').textContent = `Nº de expediente: ${x.num}.`;
+  } catch (err) { $('numIn').value = E().num || ''; dialogo('No se ha guardado el número: ' + err.message + '.', '', false); }
 }
-$('numOk').addEventListener('click', () => { const v = $('numIn').value.trim(); if (v) ponerNum(v); });
-$('numSig').addEventListener('click', async () => { if (await dialogo(`¿Dar el siguiente número del contador a «${E().nombre}»?`, '', false)) ponerNum(null); });
+$('numIn').addEventListener('change', () => { const v = $('numIn').value.trim(); if (v && v !== String(E().num || '')) ponerNum(v); else $('numIn').value = E().num || ''; });
+$('numSig').addEventListener('click', () => ponerNum(null));
 $('infBtn').addEventListener('click', async () => {
   const id = E().id;
   await subir();

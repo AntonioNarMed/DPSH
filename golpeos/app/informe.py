@@ -35,7 +35,7 @@ def _resumen(registro: str) -> tuple[list[str], list[str]]:
     return errores, avisos
 
 
-async def generar(od, base: str, plantillas: str) -> dict:
+async def generar(od, base: str, plantillas: str, num=None) -> dict:
     with tempfile.TemporaryDirectory(prefix='informe_') as tmp:
         t = Path(tmp)
         inf, img, dpsh = t / 'INFORME', t / 'INFORME' / 'Imagenes', t / 'DPSH'
@@ -59,7 +59,7 @@ async def generar(od, base: str, plantillas: str) -> dict:
         await _bajar_varios(od, pares)
 
         proc = await asyncio.to_thread(
-            subprocess.run, [sys.executable, str(EJECUTOR), str(inf / 'generar_informe.py')],
+            subprocess.run, [sys.executable, str(EJECUTOR), str(inf / 'generar_informe.py'), str(num or '')],
             cwd=inf, input='', capture_output=True, text=True, timeout=600)
         f_reg = inf / 'registro_informe.txt'
         registro = f_reg.read_text(encoding='utf-8', errors='replace') if f_reg.exists() else ''

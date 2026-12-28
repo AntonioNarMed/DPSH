@@ -155,19 +155,6 @@ def datos_informe(existente: bytes | None, e) -> bytes:
     return out.getvalue()
 
 
-def numero_en_excel(b: bytes | None) -> int | None:
-    """Nº asignado a este expediente por la macro (hoja Contador del Excel del DPSH); None si aún no tiene."""
-    if not b:
-        return None
-    wb = load_workbook(io.BytesIO(b), read_only=True, data_only=True)
-    if 'Contador' not in wb.sheetnames:
-        return None
-    for et, v, *_ in wb['Contador'].iter_rows(max_row=10, max_col=2, values_only=True):
-        if et and 'asignado' in str(et).lower() and re.fullmatch(r'20\d{4}', str(v or '').split('.')[0]):
-            return int(v)
-    return None
-
-
 def nombre_foto(fotos: dict, slot: str) -> str:
     if slot in ('1', '2', '3'):
         return f'imagen_dpl{slot}.jpg'

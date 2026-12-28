@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import grafica  # noqa: E402
 
-script = sys.argv[1]
+script, num = sys.argv[1], (sys.argv + [''])[2]
 sys.argv = [script]
 builtins.input = lambda *a, **k: ''
 spec = importlib.util.spec_from_file_location('generar_informe', script)
@@ -30,4 +30,15 @@ def graficas_servidor(xl_path, ensayos, golpeos, carpeta):
 
 
 g.graficas_desde_excel = graficas_servidor
+if num:                                                 # el nº de expediente es el de la app, no el del Excel
+    leer = g.leer_excel_ensayos
+
+    def leer_con_numero(*a, **k):
+        r = leer(*a, **k)
+        for c in (r if isinstance(r, tuple) else (r,)):
+            if isinstance(c, dict):
+                c['expediente'] = num
+        return r
+
+    g.leer_excel_ensayos = leer_con_numero
 g.main()

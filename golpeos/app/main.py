@@ -47,7 +47,7 @@ DEF = {
     'carpeta_geotecnicos': 'Geotecnicos', 'carpeta_plantillas': 'Geotecnicos/Plantillas/Informe geotécnico',
     'copiar_plantillas': ['DPSH/Penetrometro_DPSH.xlsm', 'INFORME/Datos_informe.xlsx', 'INFORME/Plantilla_Informe.docx',
                           'INFORME/generar_informe.py', 'Laboratorio/Laboratorio.xlsm > LABORATORIO/Laboratorio.xlsm'],
-    'texto_declaracion': '',
+    'texto_declaracion': '', 'ultimo_expediente': 202632,
     'anthropic_api_key': '', 'claude_modelo': 'claude-sonnet-5-5', 'meses_miniaturas': 0,
 }
 
@@ -166,51 +166,36 @@ def poner_informe(eid, estado):
 NO_COPIAR = {'informe/generar_informe.py', 'informe/plantilla_informe.docx'}
 
 
-def ruta_contador():
+def ruta_contador():                                    # la app ya no lo lee: solo lo deja al día para la macro del Excel
     return f"{OPT['carpeta_plantillas'].strip('/')}/DPSH/contador_expedientes.txt"
 
 
-async def asignar_numero(eid):
-    """Nº de expediente para los creados desde la app: el siguiente del contador común
-    (el mismo contador_expedientes.txt que usa la macro del Excel), sin repetir nunca."""
-    x = extra(eid)
-    if not x.get('pend') or x.get('num'):
-        return
-    b = await od.bajar(ruta_contador())
-    ultimo = int(re.sub(r'\D', '', b.decode('utf-8', 'ignore')) or 0) if b else 0
-    ultimo = max(ultimo, con.execute('SELECT MAX(num) m FROM extra').fetchone()['m'] or 0)
-    anio = datetime.datetime.now(ZONA).year
-    n = anio * 100 + 1 if anio > ultimo // 100 else ultimo + 1
-    await od.subir(ruta_contador(), f'{n}\r\n'.encode())
-    con.execute('UPDATE extra SET num=?, pend=0 WHERE exp=?', (n, eid))
+def siguiente_numero():
+    """El siguiente al último expediente que hay en la app (los borrados no cuentan); cada año empieza en 01."""
+    anio = datetime.datetime.now(ZoneInfo('Europe/Madrid')).year
+    ultimo = con.execute('SELECT MAX(x.num) m FROM extra x JOIN expedientes e ON e.id=x.exp WHERE e.borrado=0 AND x.num/100=?',
+                         (anio,)).fetchone()['m'] or 0
+    previo = int(OPT.get('ultimo_expediente') or 0)      # último que se dio antes de llevar la cuenta en la app
+    if previo // 100 == anio:
+        ultimo = max(ultimo, previo)
+    return ultimo + 1 if ultimo else anio * 100 + 1
+
+
+def dar_numero(eid, n=None):
+    n = n or siguiente_numero()
+    con.execute('INSERT INTO extra(exp, num, pend) VALUES(?,?,0) ON CONFLICT(exp) DO UPDATE SET num=excluded.num, pend=0', (eid, n))
     log.info('Expediente %s: nº %s', eid, n)
-    encolar('datos', eid, espera=45)
-    encolar('hoja', eid, espera=45)
-
-
-async def numero_de_excel(eid, e):
-    """Expedientes anteriores a la 1.2.0: el nº lo puso la macro en el Excel del DPSH (hoja Contador, «Nº asignado
-    a este expediente»). Se lee de ahí una vez, también si la carpeta ya está archivada dentro del año."""
-    if extra(eid).get('num') or not od.conectado():
-        return
-    g, nombre = OPT['carpeta_geotecnicos'].strip('/'), e['nombre'].strip()
-    anio = (e.get('fecha') or '')[:4]
-    for base in ([f'{g}/{anio}/{nombre}'] if anio else []) + [f'{g}/{nombre}']:
-        for h in await od.hijos(f'{base}/DPSH'):
-            if not h['name'].lower().endswith('.xlsm') or h['name'].startswith('~$'):
-                continue
-            n = await asyncio.to_thread(datos.numero_en_excel, await od.bajar(f"{base}/DPSH/{h['name']}"))
-            if n and not con.execute('SELECT 1 FROM extra WHERE num=? AND exp<>?', (n, eid)).fetchone():
-                con.execute('INSERT INTO extra(exp, num, pend) VALUES(?,?,0) ON CONFLICT(exp) DO UPDATE SET num=excluded.num, pend=0', (eid, n))
-                log.info('Expediente %s: nº %s (leído de su Excel)', eid, n)
-                return
+    encolar('numero', eid)
+    return n
 
 
 async def carpeta_hoja(e):
     """La hoja va a la carpeta del expediente aunque ya esté archivada en la carpeta del año."""
     anio = (e.get('fecha') or '')[:4]
     arch = f"{OPT['carpeta_geotecnicos'].strip('/')}/{anio}/{e['nombre'].strip()}"
-    return arch if anio and await od.item(arch) else carpeta_exp(e)
+    if anio and await od.item(arch):
+        return arch
+    return carpeta_exp(e) if await od.item(carpeta_exp(e)) else None      # movida o renombrada: no se vuelve a crear
 
 
 ZONA = ZoneInfo('Europe/Madrid')
@@ -241,7 +226,6 @@ async def hacer(t):
     if tipo == 'carpeta':
         for sub in ('DPSH', 'INFORME/Imagenes', 'LABORATORIO'):
             await od.carpeta(f'{base}/{sub}')
-        await asignar_numero(eid)
         for linea in OPT['copiar_plantillas']:
             o, _, d = (s.strip() for s in linea.partition('>'))
             if o.lower() in NO_COPIAR:
@@ -270,18 +254,12 @@ async def hacer(t):
     elif tipo == 'csv':
         await od.subir(f'{base}/DPSH/golpeos_dpsh.csv', datos.csv_texto(e))
     elif tipo == 'hoja':
-        await numero_de_excel(eid, e)
         b = hacer_hoja(e)
-        if b:
-            await od.subir(f'{await carpeta_hoja(e)}/DPSH/Hoja_DPSH.pdf', b)
+        destino = await carpeta_hoja(e)
+        if b and destino:
+            await od.subir(f'{destino}/DPSH/Hoja_DPSH.pdf', b)
     elif tipo == 'numero':
-        if extra(eid).get('pend'):
-            await asignar_numero(eid)
-        else:                                           # puesto a mano: el contador común no puede quedarse por detrás
-            n, b = extra(eid).get('num') or 0, await od.bajar(ruta_contador())
-            ultimo = int(re.sub(r'\D', '', b.decode('utf-8', 'ignore')) or 0) if b else 0
-            if n > ultimo and n // 100 == datetime.datetime.now(ZONA).year:
-                await od.subir(ruta_contador(), f'{n}\r\n'.encode())
+        await od.subir(ruta_contador(), f'{siguiente_numero() - 1}\r\n'.encode())
     elif tipo == 'datos':
         ruta = f'{base}/INFORME/Datos_informe.xlsx'
         await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), {**e, 'num': extra(eid).get('num')}))
@@ -289,7 +267,7 @@ async def hacer(t):
         inicio = time.time()
         poner_informe(eid, {'estado': 'generando', 't': inicio})
         try:
-            r = await informe.generar(od, base, OPT['carpeta_plantillas'].strip('/'))
+            r = await informe.generar(od, base, OPT['carpeta_plantillas'].strip('/'), extra(eid).get('num'))
         except NoConectado:
             poner_informe(eid, {'estado': 'en cola', 't': inicio})
             raise
@@ -424,7 +402,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.3.1'}
+    return {'ok': True, 'version': '1.4.0'}
 
 
 @app.post('/api/login')
@@ -479,9 +457,10 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
         doc['id'] = eid
         doc['nombre'] = nombre
         doc['creado_por'] = u['id']
-        con.execute('INSERT OR IGNORE INTO extra(exp, pend) VALUES(?, 1)', (eid,))
+        numero_nuevo = True
         encolar('carpeta', eid)
     else:
+        numero_nuevo = False
         if not puede(u, viejo):
             raise HTTPException(403, 'No tienes este expediente')
         if (nuevo.get('updated') or 0) < (viejo.get('updated') or 0):
@@ -500,6 +479,9 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
         encolar('hoja', eid, espera=50)
     con.execute('INSERT INTO expedientes(id,doc,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc, updated=excluded.updated',
                 (eid, json.dumps(doc, ensure_ascii=False), doc.get('updated') or 0))
+    if numero_nuevo:
+        dar_numero(eid)
+        encolar('datos', eid, espera=45)
     return para(u, doc)
 
 
@@ -542,14 +524,10 @@ def ver_informe(eid: str, u=Depends(admin)):
 
 
 @app.get('/api/expedientes/{eid}/hoja.pdf')
-async def ver_hoja(eid: str, u=Depends(admin)):
+def ver_hoja(eid: str, u=Depends(admin)):
     e = leer_exp(eid)
     if not e:
         raise HTTPException(404)
-    try:
-        await numero_de_excel(eid, e)
-    except Exception as ex:  # noqa: BLE001  (sin OneDrive la hoja sale igual, con el nº en blanco)
-        log.warning('No se ha podido leer el nº de %s en su Excel: %s', eid, ex)
     b = hacer_hoja(e)
     if not b:
         raise HTTPException(400, 'Este expediente no tiene golpeos')
@@ -567,30 +545,25 @@ def estado_hoja(eid: str, u=Depends(usuario)):
 
 @app.put('/api/expedientes/{eid}/num')
 async def poner_numero(eid: str, req: Request, u=Depends(admin)):
-    """{num: 202633} lo pone a mano; {num: null} pide el siguiente del contador."""
+    """{num: 202633} lo pone a mano; {num: null} da el siguiente."""
     e = leer_exp(eid)
     if not e:
         raise HTTPException(404)
     n = (await req.json()).get('num')
-    if n in (None, ''):
-        if extra(eid).get('num'):
-            raise HTTPException(400, 'Este expediente ya tiene número')
-        await numero_de_excel(eid, e)
-        if not extra(eid).get('num'):
-            con.execute('INSERT INTO extra(exp, pend) VALUES(?,1) ON CONFLICT(exp) DO UPDATE SET pend=1', (eid,))
-    else:
+    if n not in (None, ''):
         if not re.fullmatch(r'20\d{4}', str(n).strip()):
             raise HTTPException(400, 'El número son 6 cifras: el año y dos más, por ejemplo 202633')
         n = int(n)
-        for r in con.execute('SELECT x.exp, e.doc FROM extra x JOIN expedientes e ON e.id=x.exp WHERE x.num=? AND x.exp<>? AND e.borrado=0', (n, eid)):
+        for r in con.execute('SELECT e.doc FROM extra x JOIN expedientes e ON e.id=x.exp WHERE x.num=? AND x.exp<>? AND e.borrado=0', (n, eid)):
             raise HTTPException(409, f"El {n} ya es de «{json.loads(r['doc'])['nombre']}»")
-        con.execute('INSERT INTO extra(exp, num, pend) VALUES(?,?,0) ON CONFLICT(exp) DO UPDATE SET num=excluded.num, pend=0', (eid, n))
-        try:
-            if await carpeta_hoja(e) == carpeta_exp(e):     # archivado: su Datos_informe ya no se toca
-                encolar('datos', eid, espera=5)
-        except Exception as ex:  # noqa: BLE001
-            log.warning('Nº de %s: %s', eid, ex)
-    encolar('numero', eid)
+    elif extra(eid).get('num'):
+        raise HTTPException(400, 'Este expediente ya tiene número')
+    dar_numero(eid, n or None)
+    try:
+        if await carpeta_hoja(e) == carpeta_exp(e):   # archivado o movido: no se toca
+            encolar('datos', eid, espera=5)
+    except Exception as ex:  # noqa: BLE001
+        log.warning('Nº de %s: %s', eid, ex)
     encolar('hoja', eid, espera=10)
     return {'num': extra(eid).get('num')}
 
