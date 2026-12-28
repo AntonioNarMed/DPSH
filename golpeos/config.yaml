@@ -1,5 +1,5 @@
 name: Golpeos DPSH
-version: "1.3.0"
+version: "1.3.1"
 slug: golpeos_dpsh
 description: Servidor de la app de campo de ensayos DPSH (golpeos, fotos y datos del cliente) que lo pasa todo a OneDrive.
 url: https://github.com/AntonioNarMed/DPSH

@@ -138,7 +138,7 @@ crear_admin()
 # ---------------------------------------------------------------- cola de trabajos para OneDrive
 def encolar(tipo, exp, dato=None, espera=0.0):
     """Encola un trabajo; los de tipo csv/datos se agrupan (solo uno pendiente por expediente)."""
-    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe', 'hoja'):
+    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe', 'hoja', 'numero'):
         r = con.execute('SELECT id FROM cola WHERE tipo=? AND exp=?', (tipo, exp)).fetchone()
         if r:
             con.execute('UPDATE cola SET proximo=?, intentos=0, error=NULL WHERE id=?', (time.time() + espera, r['id']))
@@ -186,6 +186,31 @@ async def asignar_numero(eid):
     log.info('Expediente %s: nº %s', eid, n)
     encolar('datos', eid, espera=45)
     encolar('hoja', eid, espera=45)
+
+
+async def numero_de_excel(eid, e):
+    """Expedientes anteriores a la 1.2.0: el nº lo puso la macro en el Excel del DPSH (hoja Contador, «Nº asignado
+    a este expediente»). Se lee de ahí una vez, también si la carpeta ya está archivada dentro del año."""
+    if extra(eid).get('num') or not od.conectado():
+        return
+    g, nombre = OPT['carpeta_geotecnicos'].strip('/'), e['nombre'].strip()
+    anio = (e.get('fecha') or '')[:4]
+    for base in ([f'{g}/{anio}/{nombre}'] if anio else []) + [f'{g}/{nombre}']:
+        for h in await od.hijos(f'{base}/DPSH'):
+            if not h['name'].lower().endswith('.xlsm') or h['name'].startswith('~$'):
+                continue
+            n = await asyncio.to_thread(datos.numero_en_excel, await od.bajar(f"{base}/DPSH/{h['name']}"))
+            if n and not con.execute('SELECT 1 FROM extra WHERE num=? AND exp<>?', (n, eid)).fetchone():
+                con.execute('INSERT INTO extra(exp, num, pend) VALUES(?,?,0) ON CONFLICT(exp) DO UPDATE SET num=excluded.num, pend=0', (eid, n))
+                log.info('Expediente %s: nº %s (leído de su Excel)', eid, n)
+                return
+
+
+async def carpeta_hoja(e):
+    """La hoja va a la carpeta del expediente aunque ya esté archivada en la carpeta del año."""
+    anio = (e.get('fecha') or '')[:4]
+    arch = f"{OPT['carpeta_geotecnicos'].strip('/')}/{anio}/{e['nombre'].strip()}"
+    return arch if anio and await od.item(arch) else carpeta_exp(e)
 
 
 ZONA = ZoneInfo('Europe/Madrid')
@@ -245,9 +270,18 @@ async def hacer(t):
     elif tipo == 'csv':
         await od.subir(f'{base}/DPSH/golpeos_dpsh.csv', datos.csv_texto(e))
     elif tipo == 'hoja':
+        await numero_de_excel(eid, e)
         b = hacer_hoja(e)
         if b:
-            await od.subir(f'{base}/DPSH/Hoja_DPSH.pdf', b)
+            await od.subir(f'{await carpeta_hoja(e)}/DPSH/Hoja_DPSH.pdf', b)
+    elif tipo == 'numero':
+        if extra(eid).get('pend'):
+            await asignar_numero(eid)
+        else:                                           # puesto a mano: el contador común no puede quedarse por detrás
+            n, b = extra(eid).get('num') or 0, await od.bajar(ruta_contador())
+            ultimo = int(re.sub(r'\D', '', b.decode('utf-8', 'ignore')) or 0) if b else 0
+            if n > ultimo and n // 100 == datetime.datetime.now(ZONA).year:
+                await od.subir(ruta_contador(), f'{n}\r\n'.encode())
     elif tipo == 'datos':
         ruta = f'{base}/INFORME/Datos_informe.xlsx'
         await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), {**e, 'num': extra(eid).get('num')}))
@@ -390,7 +424,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.3.0'}
+    return {'ok': True, 'version': '1.3.1'}
 
 
 @app.post('/api/login')
@@ -508,10 +542,14 @@ def ver_informe(eid: str, u=Depends(admin)):
 
 
 @app.get('/api/expedientes/{eid}/hoja.pdf')
-def ver_hoja(eid: str, u=Depends(admin)):
+async def ver_hoja(eid: str, u=Depends(admin)):
     e = leer_exp(eid)
     if not e:
         raise HTTPException(404)
+    try:
+        await numero_de_excel(eid, e)
+    except Exception as ex:  # noqa: BLE001  (sin OneDrive la hoja sale igual, con el nº en blanco)
+        log.warning('No se ha podido leer el nº de %s en su Excel: %s', eid, ex)
     b = hacer_hoja(e)
     if not b:
         raise HTTPException(400, 'Este expediente no tiene golpeos')
@@ -523,7 +561,38 @@ def estado_hoja(eid: str, u=Depends(usuario)):
     e = leer_exp(eid)
     if not e or not puede(u, e):
         raise HTTPException(404)
+    e['num'] = extra(eid).get('num')
     return {str(k): hoja.faltan(e, k) for k in (1, 2, 3)}
+
+
+@app.put('/api/expedientes/{eid}/num')
+async def poner_numero(eid: str, req: Request, u=Depends(admin)):
+    """{num: 202633} lo pone a mano; {num: null} pide el siguiente del contador."""
+    e = leer_exp(eid)
+    if not e:
+        raise HTTPException(404)
+    n = (await req.json()).get('num')
+    if n in (None, ''):
+        if extra(eid).get('num'):
+            raise HTTPException(400, 'Este expediente ya tiene número')
+        await numero_de_excel(eid, e)
+        if not extra(eid).get('num'):
+            con.execute('INSERT INTO extra(exp, pend) VALUES(?,1) ON CONFLICT(exp) DO UPDATE SET pend=1', (eid,))
+    else:
+        if not re.fullmatch(r'20\d{4}', str(n).strip()):
+            raise HTTPException(400, 'El número son 6 cifras: el año y dos más, por ejemplo 202633')
+        n = int(n)
+        for r in con.execute('SELECT x.exp, e.doc FROM extra x JOIN expedientes e ON e.id=x.exp WHERE x.num=? AND x.exp<>? AND e.borrado=0', (n, eid)):
+            raise HTTPException(409, f"El {n} ya es de «{json.loads(r['doc'])['nombre']}»")
+        con.execute('INSERT INTO extra(exp, num, pend) VALUES(?,?,0) ON CONFLICT(exp) DO UPDATE SET num=excluded.num, pend=0', (eid, n))
+        try:
+            if await carpeta_hoja(e) == carpeta_exp(e):     # archivado: su Datos_informe ya no se toca
+                encolar('datos', eid, espera=5)
+        except Exception as ex:  # noqa: BLE001
+            log.warning('Nº de %s: %s', eid, ex)
+    encolar('numero', eid)
+    encolar('hoja', eid, espera=10)
+    return {'num': extra(eid).get('num')}
 
 
 # ---- fotos

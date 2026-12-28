@@ -344,6 +344,11 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
     <button class="btn solo-admin pri" id="infBtn" type="button">Generar informe de Word</button>
     <button class="btn" id="borrar" type="button">Borrar expediente</button>
   </div>
+  <div class="nf solo-admin">
+    <label for="numIn">Nº de expediente</label><input id="numIn" inputmode="numeric" maxlength="6" placeholder="202633">
+    <button class="btn" id="numOk" type="button">Guardar nº</button>
+    <button class="btn" id="numSig" type="button">Dar el siguiente</button>
+  </div>
   <div class="msg" id="msg" role="status"></div>
   <div class="msg solo-admin" id="infEst" role="status"></div>
 </section>
@@ -846,6 +851,7 @@ $('hojaBtn').addEventListener('click', async () => {
     const q = await fetch(`${API}/api/expedientes/${encodeURIComponent(id)}/hoja.pdf`, { headers: { Authorization: 'Bearer ' + token } });
     if (!q.ok) throw new Error(((await q.json().catch(() => ({}))).detail) || 'Error ' + q.status);
     const a = document.createElement('a'); a.href = URL.createObjectURL(await q.blob()); a.download = `Hoja DPSH ${nom}.pdf`;
+    sincronizar();
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     $('msg').textContent = 'Hoja descargada. También está en DPSH\\Hoja_DPSH.pdf de la carpeta del expediente.';
   } catch (err) { $('msg').textContent = 'No se ha podido hacer la hoja: ' + err.message; }
@@ -1137,8 +1143,9 @@ function textoInf(x) {
 function pintarInf(e) {
   const el = $('infEst'); if (!el) return;
   el.hidden = !esAdmin();
-  const n = e.num ? `Nº de expediente: ${e.num}. ` : '';
-  el.textContent = n + textoInf(e.informe);
+  if (document.activeElement !== $('numIn')) $('numIn').value = e.num || '';
+  $('numSig').hidden = !!e.num;
+  el.textContent = textoInf(e.informe);
   $('infBtn').disabled = !!(e.informe && ['en cola', 'generando'].includes(e.informe.estado));
 }
 async function vigilarInf(id) {
@@ -1149,6 +1156,20 @@ async function vigilarInf(id) {
     if (x && ['en cola', 'generando'].includes(x.estado)) infTimer = setTimeout(() => vigilarInf(id), 3000);
   } catch (err) { if (curId === id) $('infEst').textContent = 'No se puede consultar el informe: ' + err.message; }
 }
+async function ponerNum(num) {
+  const id = E().id;
+  await subir();
+  if (!E().srv) { $('msg').textContent = 'El expediente aún no está en el servidor (sin conexión).'; return; }
+  try {
+    const x = await api('PUT', `/api/expedientes/${encodeURIComponent(id)}/num`, { num });
+    if (store[id]) store[id].num = x.num;
+    $('numIn').blur(); render(); pedirLab();
+    $('msg').textContent = x.num ? `Nº de expediente: ${x.num}.` : 'Pedido el siguiente número: sale aquí en unos segundos.';
+    if (!x.num) setTimeout(sincronizar, 9000);
+  } catch (err) { $('msg').textContent = 'No se ha guardado el número: ' + err.message; }
+}
+$('numOk').addEventListener('click', () => { const v = $('numIn').value.trim(); if (v) ponerNum(v); });
+$('numSig').addEventListener('click', async () => { if (await dialogo(`¿Dar el siguiente número del contador a «${E().nombre}»?`, '', false)) ponerNum(null); });
 $('infBtn').addEventListener('click', async () => {
   const id = E().id;
   await subir();

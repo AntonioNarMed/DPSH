@@ -88,7 +88,8 @@ def faltan(e, k):
     if not a:
         return []
     com, x = _lab(e, k)
-    out = [t for c, t in (('operador', 'operador'), ('tiempo', 'tiempo que hacía'), ('puntaza', 'tipo de puntaza'), ('maza', 'comprobar maza y caída'),
+    out = [] if e.get('num') else ['nº de expediente']
+    out += [t for c, t in (('operador', 'operador'), ('tiempo', 'tiempo que hacía'), ('puntaza', 'tipo de puntaza'), ('maza', 'comprobar maza y caída'),
                           ('varillas', 'comprobar varillas')) if not _txt(com.get(c))]
     out += [t for c, t in (('pos', 'posición'), ('cota', 'cota'), ('diam', 'diámetro de la puntaza'), ('incl', 'inclinación'),
                            ('ritmo', 'golpes por minuto')) if not _txt(x.get(c))]
@@ -180,7 +181,7 @@ def pagina(c, e, k, logo, texto_decl):
     if _txt(cli.get('localidad')) and _txt(cli.get('localidad')).lower() in _txt(cli.get('direccion')).lower():
         obra = _txt(cli.get('direccion'))
     cota = _txt(x.get('cota'))
-    izq = [('Nº expediente', f"{e.get('num') or ''}" + (f"  ({e['nombre']})" if e.get('num') and e.get('nombre') else _txt(e.get('nombre')))),
+    izq = [('Nº expediente', e.get('num')),
            ('Fecha del ensayo', _fecha(e.get('fecha'))), ('Cliente', cli.get('cliente')),
            ('Tipo de obra', cli.get('obra') or cli.get('construccion_a_realizar')), ('Dirección', obra),
            ('Posición', x.get('pos')), ('Cota (m)', cota), ('Nivel freático', nivel_agua(e)), ('Tiempo', com.get('tiempo')),
