@@ -300,6 +300,28 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
   <div class="gg" id="gTrabajo"></div>
 </section>
 
+<details class="cli" id="lab">
+  <summary><b>Datos para la hoja del ensayo</b><span id="labRes">Sin rellenar</span></summary>
+  <div class="cf" id="lf">
+    <h3>Para todos los ensayos del día</h3>
+    <label>Operador<input data-g="operador" autocomplete="off"></label>
+    <label>Tiempo que hace<input data-g="tiempo" placeholder="Soleado, lluvia…"></label>
+    <label>Puntaza<select data-g="puntaza"><option value="">–</option><option>Perdida</option><option>Fija</option></select></label>
+    <label>¿Maza y caída comprobadas?<select data-g="maza"><option value="">–</option><option>Sí</option><option>No</option></select></label>
+    <label>¿Varillas rectas?<select data-g="varillas"><option value="">–</option><option>Sí</option><option>No</option></select></label>
+    <h3 id="labTit">DPSH 1</h3>
+    <label>Posición<input data-l="pos" placeholder="Coordenadas o referencia en la parcela"></label>
+    <label>Cota (m)<input data-l="cota" placeholder="0,00 o cota de emboquille"></label>
+    <label>Diámetro medido de la puntaza (mm)<input data-l="diam" inputmode="decimal" placeholder="50,5"></label>
+    <label>Inclinación (%)<input data-l="incl" inputmode="decimal" placeholder="0"></label>
+    <label>Golpes por minuto<input data-l="ritmo" inputmode="numeric" placeholder="15 a 30"></label>
+    <label>Motivo del final (si no hay rechazo)<select data-l="motivo"><option value="">–</option><option>Profundidad pedida</option><option>Avería o incidencia</option><option>Otro (ver observaciones)</option></select></label>
+    <label data-par="1">Par en el metro 1 (Nm)<input data-l="par1" inputmode="decimal"></label><label data-par="2">Par en el metro 2 (Nm)<input data-l="par2" inputmode="decimal"></label><label data-par="3">Par en el metro 3 (Nm)<input data-l="par3" inputmode="decimal"></label><label data-par="4">Par en el metro 4 (Nm)<input data-l="par4" inputmode="decimal"></label><label data-par="5">Par en el metro 5 (Nm)<input data-l="par5" inputmode="decimal"></label><label data-par="6">Par en el metro 6 (Nm)<input data-l="par6" inputmode="decimal"></label>
+    <label class="ancho">Paradas de más de 5 minutos<input data-l="paradas" placeholder="Ninguna, o profundidad y minutos"></label>
+    <p class="ancho" id="labFalta" style="margin:0;font-size:14px;color:var(--mute)"></p>
+  </div>
+</details>
+
 <style>
 .exp2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .exp2 h2{margin:0 0 6px;font:700 22px/1.1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -311,12 +333,14 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
 <section class="exp2" aria-label="Pasar al Excel">
   <h2>Pasar al Excel de ensayos</h2>
   <p>No hay que hacer nada: los golpeos se guardan en <b>DPSH\golpeos_dpsh.csv</b> de la carpeta del expediente en OneDrive y, al abrir el Excel del DPSH, la macro los pasa a la pestaña DATOS. Las fotos van a INFORME\Imagenes y los datos del cliente a Datos_informe.xlsx.</p>
+  <p>La hoja de cada ensayo también se hace sola: <b>DPSH\Hoja_DPSH.pdf</b>, una página por ensayo. Se rehace al cambiar algo, así que si la firmas guárdala con otro nombre.</p>
   <p>Si hiciera falta a mano, copia cada ensayo y pégalo en DATOS (C16 para el DPSH 1, F16 para el DPSH 2, I16 para el DPSH 3).</p>
   <div class="acts">
     <button class="btn" data-copy="1" type="button">Copiar DPSH 1 · C16</button>
     <button class="btn" data-copy="2" type="button">Copiar DPSH 2 · F16</button>
     <button class="btn" data-copy="3" type="button">Copiar DPSH 3 · I16</button>
     <button class="btn solo-admin" id="enviar" type="button">Enviar a OneDrive ahora</button>
+    <button class="btn solo-admin pri" id="hojaBtn" type="button">Hoja del ensayo (PDF)</button>
     <button class="btn solo-admin pri" id="infBtn" type="button">Generar informe de Word</button>
     <button class="btn" id="borrar" type="button">Borrar expediente</button>
   </div>
@@ -401,7 +425,7 @@ function irInicio() {
 }
 function abrirExp(id) {
   if (!store[id]) return;
-  curId = id; ens = 1; tramo = inicio(); buf = ''; vista = 'exp';
+  curId = id; ens = 1; tramo = inicio(); buf = ''; vista = 'exp'; pedirLab();
   document.body.classList.remove('en-inicio'); render(); window.scrollTo(0, 0);
   try { history.pushState({ v: 'exp' }, ''); } catch (e) {}
   if (esAdmin() && token) api('GET', '/api/usuarios').then(us => { asigUsuarios = us; pintarAsig(); }).catch(() => {});
@@ -565,6 +589,7 @@ function render() {
   $('fDl').hidden = !(src && dl);
   renderGaleria();
   renderCli();
+  renderLab();
 }
 
 function confirmar() {
@@ -779,6 +804,52 @@ function renderCli() {
   const res = [c.cliente, c.direccion, c.localidad].filter(Boolean).join(' · ');
   $('cliRes').textContent = res || 'Sin rellenar';
 }
+// ---- datos que pide la norma para la hoja del ensayo (e.lab: com = comunes; 1, 2, 3 = de cada ensayo)
+let labEst = {};
+function renderLab() {
+  const l = E().lab || {}, com = l.com || {}, x = l[ens] || {}, a = arr();
+  document.querySelectorAll('#lf [data-g],#lf [data-l]').forEach(el => {
+    if (document.activeElement === el) return;
+    el.value = (el.dataset.g ? com[el.dataset.g] : x[el.dataset.l]) ?? '';
+  });
+  const m = Math.floor(a.length * STEP + 1e-6);
+  document.querySelectorAll('#lf [data-par]').forEach(el => { el.hidden = +el.dataset.par > Math.max(1, m); el.style.display = el.hidden ? 'none' : ''; });
+  $('labTit').textContent = `DPSH ${ens}`;
+  const est = labEst[curId] || {}, con = [1, 2, 3].filter(i => (E().dpsh[i] || []).length);
+  const n = con.reduce((t, i) => t + (est[i] || []).length, 0);
+  $('labRes').textContent = !con.length ? 'Sin golpeos' : !labEst[curId] ? '' : n ? `Faltan ${n} datos` : 'Completo';
+  $('labFalta').textContent = (est[ens] || []).length ? `Falta en el DPSH ${ens}: ${est[ens].join('; ')}.` : '';
+}
+let labT = null;
+function pedirLab() {
+  clearTimeout(labT);
+  labT = setTimeout(async () => {
+    const id = curId; if (!token || !E().srv || E().ejemplo) return;
+    try { labEst[id] = await api('GET', `/api/expedientes/${encodeURIComponent(id)}/hoja`); if (curId === id) renderLab(); } catch (err) {}
+  }, 2500);
+}
+$('lab').addEventListener('toggle', () => { if ($('lab').open) pedirLab(); });
+$('lf').addEventListener('input', ev => {
+  const el = ev.target.closest('[data-g],[data-l]'); if (!el) return;
+  const l = E().lab = E().lab || {}, k = el.dataset.g ? 'com' : String(ens);
+  l[k] = l[k] || {}; l[k][el.dataset.g || el.dataset.l] = el.value;
+  l.com = l.com || {};
+  if (l.com.operador === undefined) { l.com.operador = esAdmin() ? 'Antonio Naranjo Medina' : ((yo && yo.nombre) || ''); }
+  guardar(); renderLab(); pedirLab();
+});
+$('hojaBtn').addEventListener('click', async () => {
+  const id = E().id, nom = E().nombre;
+  await subir();
+  if (!E().srv) { $('msg').textContent = 'El expediente aún no está en el servidor (sin conexión).'; return; }
+  if (APK) { $('msg').textContent = 'La hoja está en la carpeta del expediente en OneDrive: DPSH\\Hoja_DPSH.pdf. Se actualiza sola en menos de un minuto.'; return; }
+  try {
+    const q = await fetch(`${API}/api/expedientes/${encodeURIComponent(id)}/hoja.pdf`, { headers: { Authorization: 'Bearer ' + token } });
+    if (!q.ok) throw new Error(((await q.json().catch(() => ({}))).detail) || 'Error ' + q.status);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await q.blob()); a.download = `Hoja DPSH ${nom}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('msg').textContent = 'Hoja descargada. También está en DPSH\\Hoja_DPSH.pdf de la carpeta del expediente.';
+  } catch (err) { $('msg').textContent = 'No se ha podido hacer la hoja: ' + err.message; }
+});
 $('cf').addEventListener('input', ev => {
   const el = ev.target.closest('[data-c]'); if (!el) return;
   E().cli = E().cli || {}; E().cli[el.dataset.c] = el.value; guardar(); $('cliRes').textContent = [E().cli.cliente, E().cli.direccion, E().cli.localidad].filter(Boolean).join(' · ') || 'Sin rellenar';

@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
 import datos
+import hoja
 import informe
 from onedrive import NoConectado, OneDrive
 
@@ -46,6 +47,7 @@ DEF = {
     'carpeta_geotecnicos': 'Geotecnicos', 'carpeta_plantillas': 'Geotecnicos/Plantillas/Informe geotécnico',
     'copiar_plantillas': ['DPSH/Penetrometro_DPSH.xlsm', 'INFORME/Datos_informe.xlsx', 'INFORME/Plantilla_Informe.docx',
                           'INFORME/generar_informe.py', 'Laboratorio/Laboratorio.xlsm > LABORATORIO/Laboratorio.xlsm'],
+    'texto_declaracion': '',
     'anthropic_api_key': '', 'claude_modelo': 'claude-sonnet-5-5', 'meses_miniaturas': 0,
 }
 
@@ -136,7 +138,7 @@ crear_admin()
 # ---------------------------------------------------------------- cola de trabajos para OneDrive
 def encolar(tipo, exp, dato=None, espera=0.0):
     """Encola un trabajo; los de tipo csv/datos se agrupan (solo uno pendiente por expediente)."""
-    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe'):
+    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe', 'hoja'):
         r = con.execute('SELECT id FROM cola WHERE tipo=? AND exp=?', (tipo, exp)).fetchone()
         if r:
             con.execute('UPDATE cola SET proximo=?, intentos=0, error=NULL WHERE id=?', (time.time() + espera, r['id']))
@@ -183,6 +185,7 @@ async def asignar_numero(eid):
     con.execute('UPDATE extra SET num=?, pend=0 WHERE exp=?', (n, eid))
     log.info('Expediente %s: nº %s', eid, n)
     encolar('datos', eid, espera=45)
+    encolar('hoja', eid, espera=45)
 
 
 ZONA = ZoneInfo('Europe/Madrid')
@@ -194,6 +197,10 @@ def carpeta_exp(e):
 
 def fotos_exp(eid):
     return {r['slot']: dict(r) for r in con.execute('SELECT * FROM fotos WHERE exp=?', (eid,))}
+
+
+def hacer_hoja(e):
+    return hoja.pdf({**e, 'num': extra(e['id']).get('num')}, WEB / 'img' / 'logo.png', str(OPT.get('texto_declaracion') or ''))
 
 
 async def hacer(t):
@@ -237,6 +244,10 @@ async def hacer(t):
             con.execute('UPDATE fotos SET nombre=? WHERE exp=? AND slot=?', (nuevo, eid, s))
     elif tipo == 'csv':
         await od.subir(f'{base}/DPSH/golpeos_dpsh.csv', datos.csv_texto(e))
+    elif tipo == 'hoja':
+        b = hacer_hoja(e)
+        if b:
+            await od.subir(f'{base}/DPSH/Hoja_DPSH.pdf', b)
     elif tipo == 'datos':
         ruta = f'{base}/INFORME/Datos_informe.xlsx'
         await od.subir(ruta, datos.datos_informe(await od.bajar(ruta), {**e, 'num': extra(eid).get('num')}))
@@ -361,7 +372,7 @@ def puede(u, e):
     return u['rol'] == 'admin' or u['id'] in (e.get('asignados') or [])
 
 
-CAMPOS_TRABAJADOR = ('fecha', 'rechazo', 'nf', 'dpsh', 'obs')
+CAMPOS_TRABAJADOR = ('fecha', 'rechazo', 'nf', 'dpsh', 'obs', 'lab')
 
 
 def para(u, e):
@@ -379,7 +390,7 @@ def para(u, e):
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.2.0'}
+    return {'ok': True, 'version': '1.3.0'}
 
 
 @app.post('/api/login')
@@ -449,8 +460,10 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
         doc['updated'] = nuevo.get('updated') or time.time() * 1000
     if any(doc.get(k) != (viejo or {}).get(k) for k in CAMPOS_TRABAJADOR):
         encolar('csv', eid, espera=20)
+        encolar('hoja', eid, espera=30)
     if u['rol'] == 'admin' and doc.get('cli') != (viejo or {}).get('cli'):
         encolar('datos', eid, espera=45)
+        encolar('hoja', eid, espera=50)
     con.execute('INSERT INTO expedientes(id,doc,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc, updated=excluded.updated',
                 (eid, json.dumps(doc, ensure_ascii=False), doc.get('updated') or 0))
     return para(u, doc)
@@ -473,6 +486,7 @@ def enviar(eid: str, u=Depends(admin)):
         raise HTTPException(404)
     encolar('carpeta', eid)
     encolar('csv', eid)
+    encolar('hoja', eid)
     encolar('datos', eid)
     return {'ok': True}
 
@@ -491,6 +505,25 @@ def pedir_informe(eid: str, u=Depends(admin)):
 @app.get('/api/expedientes/{eid}/informe')
 def ver_informe(eid: str, u=Depends(admin)):
     return extra(eid).get('informe') or {}
+
+
+@app.get('/api/expedientes/{eid}/hoja.pdf')
+def ver_hoja(eid: str, u=Depends(admin)):
+    e = leer_exp(eid)
+    if not e:
+        raise HTTPException(404)
+    b = hacer_hoja(e)
+    if not b:
+        raise HTTPException(400, 'Este expediente no tiene golpeos')
+    return Response(b, media_type='application/pdf', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/expedientes/{eid}/hoja')
+def estado_hoja(eid: str, u=Depends(usuario)):
+    e = leer_exp(eid)
+    if not e or not puede(u, e):
+        raise HTTPException(404)
+    return {str(k): hoja.faltan(e, k) for k in (1, 2, 3)}
 
 
 # ---- fotos
