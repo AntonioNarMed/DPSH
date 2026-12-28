@@ -21,6 +21,7 @@ PC (web) ────┘   (complemento HA)     └─ ...\INFORME\Datos_informe
 | `licitaciones/` | Complemento aparte: revisión diaria de licitaciones de control de calidad en obras → Excel en OneDrive |
 | `android/` | App Android (la misma web dentro de un APK) |
 | `.github/workflows/apk.yml` | GitHub compila el APK en cada cambio |
+| `golpeos/app/situacion.py` | Imágenes de situación del informe (Catastro y PNOA) a partir de la referencia catastral |
 | `golpeos/app/hoja.py` | Hoja de resultados del DPSH en PDF (DPSH\Hoja_DPSH.pdf de cada expediente) |
 | `tools/adaptar_web.py` | Genera `golpeos/web/index.html` a partir de la web original |
 

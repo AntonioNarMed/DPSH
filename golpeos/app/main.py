@@ -32,6 +32,7 @@ from PIL import Image, ImageOps
 import datos
 import hoja
 import informe
+import situacion
 from onedrive import NoConectado, OneDrive
 
 DATA = Path(os.environ.get('GOLPEOS_DATA', '/data'))
@@ -138,7 +139,7 @@ crear_admin()
 # ---------------------------------------------------------------- cola de trabajos para OneDrive
 def encolar(tipo, exp, dato=None, espera=0.0):
     """Encola un trabajo; los de tipo csv/datos se agrupan (solo uno pendiente por expediente)."""
-    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe', 'hoja', 'numero'):
+    if tipo in ('csv', 'datos', 'renombrar', 'carpeta', 'informe', 'hoja', 'numero', 'situacion'):
         r = con.execute('SELECT id FROM cola WHERE tipo=? AND exp=?', (tipo, exp)).fetchone()
         if r:
             con.execute('UPDATE cola SET proximo=?, intentos=0, error=NULL WHERE id=?', (time.time() + espera, r['id']))
@@ -187,6 +188,42 @@ def dar_numero(eid, n=None):
     log.info('Expediente %s: nº %s', eid, n)
     encolar('numero', eid)
     return n
+
+
+def poner_situacion(eid, **x):
+    kv_set(f'sit_{eid}', json.dumps({**x, 't': time.time()}, ensure_ascii=False))
+
+
+def ver_situacion(eid):
+    v = kv_get(f'sit_{eid}')
+    return json.loads(v) if v else None
+
+
+async def hacer_situacion(eid, e):
+    """Imágenes de situación del informe. Las que hayas puesto tú a mano no se cambian, salvo que pulses el botón."""
+    ref, antes = (e.get('cli') or {}).get('ref_catastral') or '', ver_situacion(eid) or {}
+    destino = await carpeta_hoja(e)
+    if not destino:
+        poner_situacion(eid, estado='error', error='No se encuentra la carpeta del expediente en OneDrive (¿la has movido o renombrado?).')
+        return
+    if not antes.get('forzar') and not antes.get('nuestras'):
+        hay = [h['name'] for h in await od.hijos(f'{destino}/INFORME/Imagenes') if h['name'].lower().startswith('imagen_ubicacion_')]
+        if hay:
+            poner_situacion(eid, estado='manual')
+            return
+    try:
+        fotos = await situacion.hacer(ref)
+    except situacion.NoSePuede as ex:
+        poner_situacion(eid, estado='error', error=str(ex), nuestras=antes.get('nuestras'))
+        return
+    mini = DATA / 'miniaturas' / eid
+    mini.mkdir(exist_ok=True)
+    for i, b in enumerate(fotos, 1):
+        await od.subir(f'{destino}/INFORME/Imagenes/imagen_ubicacion_{i}.jpg', b)
+        im = Image.open(io.BytesIO(b))
+        im.thumbnail((900, 900))
+        im.save(mini / f'situacion{i}.jpg', 'JPEG', quality=80)
+    poner_situacion(eid, estado='hecho', ref=ref, nuestras=True)
 
 
 async def carpeta_hoja(e):
@@ -258,6 +295,8 @@ async def hacer(t):
         destino = await carpeta_hoja(e)
         if b and destino:
             await od.subir(f'{destino}/DPSH/Hoja_DPSH.pdf', b)
+    elif tipo == 'situacion':
+        await hacer_situacion(eid, e)
     elif tipo == 'numero':
         await od.subir(ruta_contador(), f'{siguiente_numero() - 1}\r\n'.encode())
     elif tipo == 'datos':
@@ -397,12 +436,13 @@ def para(u, e):
         e.pop('cli', None)
     else:
         e['informe'] = x.get('informe')
+        e['situacion'] = ver_situacion(e['id'])
     return e
 
 
 @app.get('/api/salud')
 def salud():
-    return {'ok': True, 'version': '1.5.0'}
+    return {'ok': True, 'version': '1.6.0'}
 
 
 @app.post('/api/login')
@@ -450,7 +490,7 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
             if json.loads(r['doc']).get('nombre', '').strip().lower() == nombre.lower():
                 raise HTTPException(409, 'Ya existe un expediente con ese nombre: ponle otro')
         if u['rol'] == 'admin':
-            doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv', 'sucio', 'num', 'informe')}
+            doc = {k: v for k, v in nuevo.items() if k not in ('fotos', 'srv', 'sucio', 'num', 'informe', 'situacion')}
         else:                                   # el trabajador crea el expediente y queda asignado a él
             doc = {k: nuevo[k] for k in ('nombre', 'updated', *CAMPOS_TRABAJADOR) if k in nuevo}
             doc['asignados'] = [u['id']]
@@ -466,7 +506,7 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
         if (nuevo.get('updated') or 0) < (viejo.get('updated') or 0):
             return para(u, viejo)                           # el del servidor es más reciente
         doc = dict(viejo)
-        claves = CAMPOS_TRABAJADOR if u['rol'] != 'admin' else [k for k in nuevo if k not in ('fotos', 'srv', 'id', 'nombre', 'num', 'informe')]
+        claves = CAMPOS_TRABAJADOR if u['rol'] != 'admin' else [k for k in nuevo if k not in ('fotos', 'srv', 'id', 'nombre', 'num', 'informe', 'situacion')]
         for k in claves:
             if k in nuevo:
                 doc[k] = nuevo[k]
@@ -477,6 +517,9 @@ async def guardar(eid: str, req: Request, u=Depends(usuario)):
     if u['rol'] == 'admin' and doc.get('cli') != (viejo or {}).get('cli'):
         encolar('datos', eid, espera=45)
         encolar('hoja', eid, espera=50)
+        ref = (doc.get('cli') or {}).get('ref_catastral') or ''
+        if ref != (((viejo or {}).get('cli') or {}).get('ref_catastral') or '') and situacion.referencias(ref):
+            encolar('situacion', eid, espera=20)          # al poner o cambiar la referencia catastral
     con.execute('INSERT INTO expedientes(id,doc,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc, updated=excluded.updated',
                 (eid, json.dumps(doc, ensure_ascii=False), doc.get('updated') or 0))
     if numero_nuevo:
@@ -541,6 +584,41 @@ def estado_hoja(eid: str, u=Depends(usuario)):
         raise HTTPException(404)
     e['num'] = extra(eid).get('num')
     return {str(k): hoja.faltan(e, k) for k in (1, 2, 3)}
+
+
+@app.post('/api/expedientes/{eid}/situacion')
+def pedir_situacion(eid: str, u=Depends(admin)):
+    e = leer_exp(eid)
+    if not e:
+        raise HTTPException(404)
+    if not situacion.referencias((e.get('cli') or {}).get('ref_catastral')):
+        raise HTTPException(400, 'Pon primero la referencia catastral (14 o 20 caracteres)')
+    poner_situacion(eid, estado='haciendo', forzar=True, nuestras=(ver_situacion(eid) or {}).get('nuestras'))
+    encolar('situacion', eid)
+    return ver_situacion(eid)
+
+
+@app.get('/api/expedientes/{eid}/situacion')
+def estado_situacion(eid: str, u=Depends(admin)):
+    return ver_situacion(eid) or {}
+
+
+@app.get('/api/expedientes/{eid}/situacion/{n}')
+def imagen_situacion(eid: str, n: int, u=Depends(admin)):
+    f = DATA / 'miniaturas' / eid / f'situacion{n}.jpg'
+    if n not in (1, 2) or not leer_exp(eid) or not f.exists():
+        raise HTTPException(404)
+    return FileResponse(f, media_type='image/jpeg', headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/parcela')
+async def parcela_en(x: float, y: float, huso: int = 30, u=Depends(admin)):
+    if huso not in (29, 30, 31):
+        raise HTTPException(400, 'Huso no válido')
+    try:
+        return await situacion.por_coordenadas(x, y, 25800 + huso)
+    except situacion.NoSePuede as ex:
+        raise HTTPException(400, str(ex))
 
 
 @app.put('/api/expedientes/{eid}/num')

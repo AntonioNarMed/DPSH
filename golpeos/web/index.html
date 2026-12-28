@@ -191,6 +191,10 @@ main{display:grid;gap:16px;padding:16px max(16px,env(safe-area-inset-left)) calc
     <label>Dirección<input data-c="direccion" autocomplete="off"></label>
     <label>Localidad<input data-c="localidad" autocomplete="off"></label>
     <label>Referencia catastral<input data-c="ref_catastral" autocomplete="off"></label>
+    <div class="ancho" id="sitBox">
+      <div class="mgbar"><button class="btn mini" id="sitBtn" type="button">Hacer imágenes de situación</button><button class="btn mini" id="sitGps" type="button">Buscar la referencia con el GPS</button><span id="sitEst" role="status"></span></div>
+      <div id="sitVer" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px"></div>
+    </div>
     <label>Estado del solar<input data-c="estado_solar" placeholder="Vacío de construcciones"></label>
     <label class="ancho">Entorno del solar<textarea data-c="entorno" placeholder="La parcela objeto de estudio se encuentra en la zona urbana y consolidada de la localidad de…"></textarea></label>
     <label class="ancho">Marco geológico (texto del informe)<textarea data-c="marco_geologico" rows="6" placeholder="Se rellena solo al poner la localidad: con el texto guardado de esa localidad o, si es nueva, con un borrador de Claude a partir del MAGNA 50."></textarea></label>
@@ -509,7 +513,7 @@ async function subir() {
         const { fotos, sucio, srv, ...cuerpo } = e;
         const r = await api('PUT', '/api/expedientes/' + encodeURIComponent(e.id), cuerpo);
         const l = store[e.id]; if (!l) continue;
-        l.srv = true; l.num = r.num; l.fotos = fotosDe(r.fotos, e.id);
+        l.srv = true; l.num = r.num; l.situacion = r.situacion; l.fotos = fotosDe(r.fotos, e.id);
         if (l.updated === enviado) l.sucio = false;
         if ((r.updated || 0) > (l.updated || 0)) { store[e.id] = { ...r, srv: true, fotos: fotosDe(r.fotos, e.id) }; }
       } catch (err) {
@@ -556,6 +560,7 @@ function render() {
   $('numIn').placeholder = e.srv ? 'Sin número' : 'Al conectar';
   $('numSig').hidden = !!e.num || !e.srv || !esAdmin();
   pintarInf(e);
+  pintarSit();
   $('rechIn').value = e.rechazo;
   if (document.activeElement !== $('nfIn')) $('nfIn').value = e.nf || '';
   $('nfNo').setAttribute('aria-pressed', String(e.nf === 'no hay'));
@@ -1193,6 +1198,48 @@ async function vigilarInf(id) {
     if (x && ['en cola', 'generando'].includes(x.estado)) infTimer = setTimeout(() => vigilarInf(id), 3000);
   } catch (err) { if (curId === id) $('infEst').textContent = 'No se puede consultar el informe: ' + err.message; }
 }
+// ---- imágenes de situación (Catastro y foto aérea) hechas en el servidor
+let sitT = null, sitVista = '';
+function utmLab() {                             // primera posición GPS que haya en los ensayos
+  for (const i of [1, 2, 3]) { const m = /X (\d+), Y (\d+), huso (\d+)/.exec(((E().lab || {})[i] || {}).utm || ''); if (m) return { x: m[1], y: m[2], h: m[3], i }; }
+  return null;
+}
+function pintarSit() {
+  const e = E(), s = e.situacion || {}, ref = (e.cli || {}).ref_catastral || '';
+  $('sitBtn').textContent = s.nuestras ? 'Rehacer imágenes de situación' : 'Hacer imágenes de situación';
+  $('sitBtn').disabled = s.estado === 'haciendo'; $('sitBtn').hidden = !ref.trim();
+  $('sitGps').hidden = !!ref.trim() || !utmLab();
+  $('sitEst').textContent = { haciendo: 'Haciéndolas con el Catastro y la foto aérea…', hecho: 'Hechas y guardadas en INFORME\\Imagenes. Comprueba que es la parcela.',
+    manual: 'Ya había imágenes puestas a mano y no se han tocado. Pulsa el botón para cambiarlas.', error: s.error || 'No se han podido hacer.' }[s.estado] || '';
+  const v = s.nuestras && token ? `${e.id}|${s.t}` : '';
+  if (v === sitVista) return;
+  sitVista = v;
+  $('sitVer').innerHTML = v ? [1, 2].map(n => `<img alt="Imagen de situación ${n}" style="width:100%;border-radius:8px;border:1px solid var(--line)" src="${esc(`${API}/api/expedientes/${encodeURIComponent(e.id)}/situacion/${n}?token=${encodeURIComponent(token)}&v=${s.t}`)}">`).join('') : '';
+}
+async function vigilarSit(id, veces) {
+  clearTimeout(sitT);
+  try { const x = await api('GET', `/api/expedientes/${encodeURIComponent(id)}/situacion`); if (store[id]) store[id].situacion = x.estado ? x : null; if (curId === id) pintarSit();
+    if ((x.estado === 'haciendo' || veces > 0) && curId === id) sitT = setTimeout(() => vigilarSit(id, veces - 1), 4000); } catch (err) {}
+}
+$('sitBtn').addEventListener('click', async () => {
+  const id = E().id, s = E().situacion || {};
+  if (s.estado === 'manual' && !(await dialogo('Hay imágenes de situación puestas a mano en este expediente. ¿Cambiarlas por las nuevas?', '', false))) return;
+  await subir();
+  try { E().situacion = await api('POST', `/api/expedientes/${encodeURIComponent(id)}/situacion`); pintarSit(); vigilarSit(id, 2); }
+  catch (err) { $('sitEst').textContent = 'No se han podido pedir: ' + err.message; }
+});
+$('sitGps').addEventListener('click', async () => {
+  const p = utmLab(); if (!p) return;
+  $('sitEst').textContent = 'Preguntando al Catastro…';
+  try {
+    const r = await api('GET', `/api/parcela?x=${p.x}&y=${p.y}&huso=${p.h}`);
+    $('sitEst').textContent = '';
+    if (await dialogo(`Según el GPS del DPSH ${p.i}, la parcela es ${r.ref}, ${r.dir}. El GPS falla unos metros y podría ser la de al lado. ¿Es esta?`, '', false)) {
+      E().cli = E().cli || {}; E().cli.ref_catastral = r.ref; guardar(); render(); setTimeout(() => vigilarSit(curId, 12), 3000);
+    }
+  } catch (err) { $('sitEst').textContent = err.message; }
+});
+$('cf').addEventListener('change', ev => { if (ev.target.closest('[data-c="ref_catastral"]') && ev.target.value.trim()) setTimeout(() => vigilarSit(curId, 12), 3000); });
 async function ponerNum(num) {
   const id = E().id;
   await subir();
